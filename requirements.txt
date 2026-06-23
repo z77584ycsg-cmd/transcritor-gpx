@@ -5,3 +5,4 @@
 
 # Transcrição de áudio com Whisper, rodando localmente.
 faster-whisper==1.2.1
+gpxpy==1.6.2
