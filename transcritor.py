@@ -8,10 +8,19 @@ A transcrição em si ainda não foi implementada.
 import argparse
 import sys
 from pathlib import Path
+from dataclasses import dataclass
+from datetime import datetime
 from faster_whisper import WhisperModel
 
+@dataclass
+class PontoGPX:
+    """Um ponto de localização lido do GPX: quando, onde e a que altura."""
+    time: datetime
+    lat: float
+    lon: float
+    ele: float | None  # altitude é opcional, nem todo GPX tem
 
-class ErroDoUsuario(Exception):
+class ErroDoUsuario(Exception): #um carro é um veículo, um cachorro é um animal, ErroDoUsuario é uma Exception. x=y
     """Erro previsível, com mensagem clara para a pessoa que usa o programa.
     Diferente de um erro inesperado (bug): esta é uma condição que sabíamos
     que podia acontecer, como um arquivo que não existe.
@@ -23,6 +32,30 @@ def validar_audio(caminho: Path) -> None:
         raise ErroDoUsuario(f"Arquivo de áudio não encontrado: \n {caminho}\n"
                             "Verifique o caminho ou passe outro com --audio."
                             )
+    
+def ler_gpx(caminho: Path) -> list[PontoGPX]:
+    """Lê um arquivo GPX e devolve a lista de pontos de localização.
+
+    Função com EFEITO COLATERAL: abre e lê um arquivo do disco.
+    O parsing do XML fica a cargo da biblioteca gpxpy.
+    """
+    import gpxpy
+
+    with caminho.open("r", encoding="utf-8") as arquivo:
+        gpx = gpxpy.parse(arquivo)
+
+    pontos: list[PontoGPX] = []
+    for trilha in gpx.tracks:
+        for segmento in trilha.segments:
+            for p in segmento.points:
+                pontos.append(PontoGPX(
+                    time=p.time,
+                    lat=p.latitude,
+                    lon=p.longitude,
+                    ele=p.elevation,
+                ))
+    return pontos
+
 def transcrever(caminho: Path, modelo: str) -> str:
     """Transcreve um áudio e devolve o texto corrido.
 
