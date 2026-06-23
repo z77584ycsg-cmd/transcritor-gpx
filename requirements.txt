@@ -1,0 +1,7 @@
+# Dependências diretas deste projeto.
+# Versões travadas (==) para reprodutibilidade (Pilar 5: proveniência).
+# As dependências transitivas (numpy, ctranslate2, etc.) são resolvidas
+# pelo pip a partir destas — ver `pip freeze` para a árvore completa.
+
+# Transcrição de áudio com Whisper, rodando localmente.
+faster-whisper==1.2.1
