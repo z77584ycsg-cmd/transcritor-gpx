@@ -1,0 +1,7 @@
+# Configuração central do projeto.
+# Formato .toml — padrão moderno para configurar projetos Python.
+
+[tool.pytest.ini_options]
+# Diz ao pytest para procurar módulos (como transcritor.py) a partir da
+# raiz do projeto, e não só de dentro da pasta tests/.
+pythonpath = ["."]
