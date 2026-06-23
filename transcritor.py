@@ -54,6 +54,8 @@ def main() -> None:
         description="Transcreve um áudio e cruza com pontos de um GPX."
     )
     parser.add_argument("--audio", required=True, help="Caminho do arquivo de áudio.")
+    parser.add_argument("--model", default="small",
+                        help="Modelo Whisper: tiny, base, small, medium, large-v3.")
     args = parser.parse_args()
 
     audio = Path(args.audio)
@@ -66,7 +68,7 @@ def main() -> None:
     
     print(f"Áudio validado: {audio}")
 
-    texto = transcrever(audio, modelo="small")
+    texto = transcrever(audio, modelo=args.model)
     print("--- TRANSCRIÇÃO ---")
     print(texto)
 
