@@ -20,6 +20,17 @@ class PontoGPX:
     lon: float
     ele: float | None  # altitude é opcional, nem todo GPX tem
 
+@dataclass
+class TrechoFala:
+    """Um trecho de fala transcrito: o texto e quando ele começa/termina.
+
+    O tempo (em segundos desde o início do áudio) é o que permite cruzar cada trecho
+    com o ponto GPX mais próximo no tempo.
+    """
+    texto: str
+    inicio_segundos: float
+    fim_segundos: float
+
 class ErroDoUsuario(Exception): #um carro é um veículo, um cachorro é um animal, ErroDoUsuario é uma Exception. x=y
     """Erro previsível, com mensagem clara para a pessoa que usa o programa.
     Diferente de um erro inesperado (bug): esta é uma condição que sabíamos
@@ -56,8 +67,8 @@ def ler_gpx(caminho: Path) -> list[PontoGPX]:
                 ))
     return pontos
 
-def transcrever(caminho: Path, modelo: str) -> str:
-    """Transcreve um áudio e devolve o texto corrido.
+def transcrever(caminho: Path, modelo: str) -> list[TrechoFala]:
+    """Transcreve um áudio e devolve a lista de trechos de fala.
 
     Esta função tem EFEITO COLATERAL: carrega um modelo pesado e lê o disco.
     Por isso ela é difícil de testar automaticamente — e está separada de
@@ -69,9 +80,14 @@ def transcrever(caminho: Path, modelo: str) -> str:
     print("Transcrevendo... (pode levar alguns segundos)")
     segmentos, _info = whisper.transcribe(str(caminho), language="pt")
 
-    # segmentos é um gerador: cada item é um pedaço da fala com .text
-    textos = [segmento.text for segmento in segmentos]
-    return juntar_segmentos(textos)
+    trechos: list[TrechoFala] = []
+    for segmento in segmentos:
+        trechos.append(TrechoFala(
+            texto=segmento.text.strip(),
+            inicio_segundos=segmento.start,
+            fim_segundos=segmento.end,
+        ))
+    return trechos
 
 def juntar_segmentos(textos: list[str]) -> str:
     """Junta os pedaços de texto num parágrafo limpo.
@@ -101,8 +117,9 @@ def main() -> None:
     
     print(f"Áudio validado: {audio}")
 
-    texto = transcrever(audio, modelo=args.model)
+    trechos = transcrever(audio, modelo=args.model)
     print("--- TRANSCRIÇÃO ---")
+    texto = juntar_segmentos([trecho.texto for trecho in trechos])
     print(texto)
 
 if __name__ == "__main__":
