@@ -50,10 +50,17 @@ transcritor-gpx/
 ├── audios_teste/
 │   └── teste_1.m4a            # áudio de exemplo (11s), versionado de propósito
 └── tests/
-    └── test_transcritor.py    # testes da função pura juntar_segmentos
+    └── test_transcritor.py    # testes das funções puras (juntar_segmentos, extrair_itens)
 ```
 
-### O que `transcritor.py` faz hoje (após Fatia 2)
+> **Nota sobre `CLAUDE.md`:** a extensão do Claude no VS Code gerou um
+> `CLAUDE.md` automaticamente. Foi avaliado e **deletado** conscientemente:
+> ~60% duplicava este PROGRESSO.md (dois "relógios na parede" que divergem com
+> o tempo), e não havia leitor ativo (o agente do Claude Code não é pilotado
+> aqui). **Fonte da verdade = este PROGRESSO.md.** Se a extensão regenerar o
+> arquivo no futuro, reavaliar — não manter à mão por reflexo.
+
+### O que `transcritor.py` faz hoje (após Fatia 3)
 - CLI com `argparse`; argumentos `--audio` (obrigatório, `required=True`) e
   `--model` (com `default="small"`).
 - `class ErroDoUsuario(Exception)` — erro previsível, com mensagem amigável.
@@ -65,40 +72,68 @@ transcritor-gpx/
 - **`@dataclass TrechoFala(texto, inicio_segundos, fim_segundos)`** — modela um
   trecho transcrito **preservando o tempo** (Pilar 3). O `inicio_segundos` é a
   ponte para o cruzamento com o GPX.
+- **`@dataclass ItemColetado(nome, quantidade)`** *(novo na Fatia 3)* — modela
+  um item ditado. `nome: str` (sempre existe), `quantidade: int | None`
+  (mesmo padrão do `ele` do `PontoGPX`: `None` = "não foi ditada quantidade",
+  sem mentir 0 ou 1). É o coração do Pilar 3: granularidade na origem.
 - `ler_gpx(caminho)` — **efeito colateral** (lê disco). Import tardio do
   `gpxpy`; `with` mínimo (só o `parse` dentro); loop aninhado
   `tracks → segments → points` que espelha a estrutura do XML; devolve
   `list[PontoGPX]`. Testado contra `coleta_1.gpx` → 209 pontos lidos.
 - `transcrever(caminho, modelo)` — **efeito colateral** (carrega modelo pesado,
   lê disco). `WhisperModel(..., device="cpu", compute_type="int8")`,
-  `language="pt"`. Agora devolve `list[TrechoFala]` (antes devolvia string e
-  jogava o tempo fora). O modelo vem de `--model` via `main` (Pilar 1).
+  `language="pt"`. Devolve `list[TrechoFala]`. O modelo vem de `--model` via
+  `main` (Pilar 1).
 - **`cruzar_fala_com_local(trechos, pontos)`** — **função PURA**. Para cada
   trecho, traduz `inicio_segundos` em horário de parede (`t0 + timedelta`) e
   acha o `PontoGPX` mais próximo no tempo via `min(..., key=lambda ...)`.
   Devolve `list[tuple[TrechoFala, PontoGPX]]`. **O(n×m) de propósito** — ver
   decisão no BLOCO 2.
+- **`extrair_itens(texto)`** *(novo na Fatia 3)* — **função PURA**. Transforma
+  o texto cru de um trecho ("Tampinhas 15, isopor, plástico 4") em
+  `list[ItemColetado]`. Lógica: `split(",")` → para cada pedaço, `strip(" .")`
+  (tira espaço **e** ponto das pontas) → descarta pedaço vazio (`continue`;
+  mata vírgula dupla, ponto solto, espaço solto, que convergem todos para `""`)
+  → pesca número no fim via regex `r"(\d+)\s*$"` (`m.group(1)` → `int`;
+  `m is None` → `quantidade=None`) → separa o nome com `pedaco[:m.start(1)]`.
+  **Limitações conscientes, documentadas na docstring (Pilar 3 = honestidade):**
+  não distingue item real de comentário/ruído ("vai pegar sim" vira item);
+  não corrige erro de transcrição (vento comendo consoante); não trata número
+  por extenso ("quinze") nem número antes do nome ("15 tampinhas").
+  → **Decisão registrada:** esse "lixo estruturado" NÃO é bug, é escopo
+  declarado. Vai aparecer no CSV da Fatia 4; decidir lá, com dado real na
+  frente, se vale filtrar.
 - `juntar_segmentos(textos)` — **função PURA** (entra lista, sai string).
   Continua viva: o `main` deriva o texto corrido dos `TrechoFala` chamando-a
   com `[t.texto for t in trechos]` (agregado derivado do granular — Pilar 3).
 - `main()` — valida, transcreve, imprime o texto corrido. Captura só
-  `ErroDoUsuario` → `stderr` → `sys.exit(1)`. **AINDA não chama `ler_gpx` nem
-  `cruzar_fala_com_local`** (débito conhecido — ver BLOCO 2).
+  `ErroDoUsuario` → `stderr` → `sys.exit(1)`. **AINDA não chama `ler_gpx`,
+  `cruzar_fala_com_local` nem `extrair_itens`** (débito conhecido — BLOCO 2).
 
 ### Testes
-- `tests/test_transcritor.py` cobre `juntar_segmentos` em 3 casos: normal,
-  lista vazia (borda) e remoção de espaços das pontas. `pytest` → `3 passed`.
+- `tests/test_transcritor.py` → **`pytest` = 7 passed** (rodam em ~0,2s, porque
+  só tocam funções puras — sem modelo, sem disco).
+- `juntar_segmentos` — 3 casos: normal, lista vazia (borda), remoção de espaços.
+- **`extrair_itens` — 4 casos** *(novo na Fatia 3; cada um é um "fusível"
+  para um comportamento distinto)*:
+  1. `caso_normal` — frase completa com itens com e sem número (fluxo inteiro).
+  2. `sem_numero` — `"isopor"` isolado, **sem vírgula** → `quantidade=None`
+     (prova o ramo do `None` sem outros itens para apoio).
+  3. `limpeza` — `"plástico 4,, isopor ."` → vírgula dupla e ponto solto somem
+     (prova o guarda do `continue`; o único teste que cobre a limpeza).
+  4. `vazio` — `extrair_itens("")` → `[]` sem estourar (borda).
 - `transcrever` e `ler_gpx` **não têm teste**, de propósito (efeito colateral;
   exigiriam modelo/áudio/arquivo — lento e frágil). Pilar 4 bem aplicado.
-- **`cruzar_fala_com_local` é PURA e ainda NÃO tem teste** — esse é o principal
-  débito de teste a pagar (Pilar 4; projeto é "reutilizável"). Será o foco da
-  próxima fatia de testes, junto do teste de equivalência da busca binária.
+- **`cruzar_fala_com_local` é PURA e ainda NÃO tem teste** — principal débito
+  de teste em aberto (ver BLOCO 2).
 
 ### Estado do Git
 - Branch `master`, **árvore limpa**.
-- Marcos da Fatia 2 (em ordem): parametriza `--model` → trava `gpxpy` →
-  `PontoGPX` + `ler_gpx` → `TrechoFala` (tempos preservados) → cruzamento
-  fala-GPX. **Fatia 2 fechada.**
+- Marcos da Fatia 3 (em ordem):
+  - `8f63e9f` — dataclass `ItemColetado` (modelar item+quantidade na origem).
+  - `9367fd8` — `extrair_itens` (parsing + `quantidade` `None` opcional).
+  - testes de `extrair_itens` (normal, sem número, limpeza, vazio).
+- **Fatia 3 fechada.**
 
 ### Dados reais de teste
 - **`coleta_1.gpx`** — trilha real do Wikiloc, Praia de Moçambique
@@ -108,10 +143,10 @@ transcritor-gpx/
   **diferentes**. Cruzar os dois testa o *encanamento* (mecânica correta), não
   o *resultado* (semântica). Para resultado real, gravar áudio + GPX juntos.
 
-### Descobertas de dado importantes (valem ouro p/ Fatia 3)
+### Descobertas de dado importantes
 - Formato da ditada confirmado: **item seguido de quantidade, e nem sempre há
   número** ("isopor" veio sem contagem). Ex.: "Tampinhas 15, isopor, plástico
-  4, microplástico 100". Esse é o coração do **Pilar 3** na Fatia 3.
+  4, microplástico 100". **Já tratado na `extrair_itens` (Fatia 3).**
 - **Modelo importa contra ruído:** `medium` separou a fala em frases (pontos
   finais) onde o `small` usou vírgulas. A alavanca certa para áudio ruidoso é
   **trocar de modelo** (`--model`), NÃO denoise (ver próximo ponto).
@@ -125,7 +160,8 @@ transcritor-gpx/
 
 ### Contrato pedagógico (manter)
 - **A pessoa digita TODO o código**; eu explico cada linha e o **porquê** dela.
-  Nada de colar blocos sem entender.
+  Nada de colar blocos sem entender. (Exceção: docs de handoff como este
+  PROGRESSO.md, que não são código — posso redigir e ela revisa.)
 - **Passos pequenos**: dou um trecho → ela roda → cola o resultado (sobretudo
   erros) → só então seguimos. Erro é material de aprendizado, não problema.
 - Tom analítico, racional, respeitosamente desafiador. Recomendações com
@@ -171,25 +207,39 @@ real, não no automático:
 - ✅ **Fatia 2** — Ler GPX e cruzar com o tempo da fala. Entregou: `--model`
   (Pilar 1), `gpxpy==1.6.2` travado (Pilar 5), `PontoGPX` + `TrechoFala`
   (dataclasses; Pilar 3), `ler_gpx`, `cruzar_fala_com_local` (pura, O(n×m)
-  consciente; Pilar 2). **Débitos conscientes carregados:** (a) teste da
-  `cruzar_fala_com_local`; (b) conectar a função ao `main`.
-- ⏳ **Fatia 3 — PRÓXIMA** — Extração estruturada dos itens (Pilar 3, o
-  coração): transformar "Tampinhas 15, isopor" em registros estruturados
-  (item + quantidade, tratando a ausência de número). Função pura → testável.
-- **Fatia 4** — Conectar tudo ao `main` + saídas (CSV/JSON granular) +
+  consciente; Pilar 2).
+- ✅ **Fatia 3** — Extração estruturada dos itens (Pilar 3, o coração).
+  Entregou: `ItemColetado` (dataclass), `extrair_itens` (pura, parsing
+  item+quantidade com `None` opcional), **4 testes** cobrindo a função. Débito
+  de teste da própria fatia: **pago à vista** (não virou débito).
+- ⏳ **Fatia 4 — PRÓXIMA** — Conectar tudo ao `main` (`ler_gpx` +
+  `cruzar_fala_com_local` + `extrair_itens`) + saídas (CSV/JSON granular) +
   **proveniência (Pilar 5)**: metadados de modelo/versão/parâmetros na saída.
 - **Fatia 5** — Mapa de calor (visual, por último).
-- **Decisão em aberto p/ próxima sessão:** pagar os débitos de teste da Fatia 2
-  (teste da `cruzar_fala_com_local` + equivalência da busca binária) ANTES de
-  abrir a Fatia 3, ou seguir para a Fatia 3 e agrupar os testes depois. Decidir
-  junto no início do próximo chat.
 - Escopo cortado vs. projeto antigo: **menos formatos de saída** (TXT corrido +
   CSV + JSON bastam; SRT e TXT estruturado eram redundantes). `--offset-seconds`
   (corrigir áudio/GPS que não começam juntos) anotado como melhoria futura.
 
+### Débitos conscientes em aberto (todos da Fatia 2)
+Carregados de propósito; nenhum é bug, todos têm lugar canônico de pagamento:
+1. **Teste da `cruzar_fala_com_local`** — função pura, ainda sem teste. É o
+   menor atrito agora (habilidade de teste fresca da Fatia 3, função já existe).
+2. **Busca binária (`bisect`) + teste de equivalência** — o exercício do
+   Pilar 2: implementar O(n log m), provar que dá o mesmo resultado da versão
+   ingênua. Mais denso; melhor com cabeça descansada.
+3. **Conectar `cruzar_fala_com_local` + `ler_gpx` ao `main`** — o encanamento
+   ponta-a-ponta, que nunca foi ligado. É **pré-requisito da Fatia 4**.
+
+**Recomendação para o próximo chat (registrada):** começar pelo débito (1) —
+testar `cruzar_fala_com_local` — como aquecimento de baixo atrito; depois (2),
+a busca binária; e então abrir a Fatia 4, que naturalmente paga o (3). A
+Fatia 4 precisa do cruzamento ligado de qualquer jeito, então é o momento certo
+de fechar o encanamento — empurrar mais para frente começa a custar.
+
 ### Frase de retomada sugerida (para colar no chat novo)
 > "Estamos retomando o projeto transcritor-gpx (handoff em anexo/colado).
-> Fatia 2 fechada, árvore Git limpa. Quero seguir para a Fatia 3 (ou pagar os
-> débitos de teste da Fatia 2 antes — decidir junto). Mantenha o contrato: eu
-> digito tudo, você explica linha a linha, passos pequenos. Não recole os
-> anexos antigos — leia os arquivos do Projeto sob demanda."
+> Fatia 3 fechada, árvore Git limpa. Quero pagar os débitos de teste da Fatia 2
+> (começando pelo teste da `cruzar_fala_com_local`) e depois abrir a Fatia 4 —
+> mas decidir a ordem junto. Mantenha o contrato: eu digito tudo, você explica
+> linha a linha, passos pequenos. Não recole os anexos antigos — leia os
+> arquivos do Projeto sob demanda."
