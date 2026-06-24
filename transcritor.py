@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from faster_whisper import WhisperModel
 
 @dataclass
@@ -88,6 +88,31 @@ def transcrever(caminho: Path, modelo: str) -> list[TrechoFala]:
             fim_segundos=segmento.end,
         ))
     return trechos
+
+def cruzar_fala_com_local(
+    trechos: list[TrechoFala],
+    pontos: list[PontoGPX],
+) -> list[tuple[TrechoFala, PontoGPX]]:
+    """Associa cada trecho de fala ao ponto GPX mais próximo no tempo.
+
+    Função PURA: recebe as duas listas e devolve os pares, sem tocar disco
+    nem rede. Por isso é testável — e será testada.
+
+    Complexidade O(n×m): para cada trecho varre todos os pontos. Aceitável
+    para o volume real (dezenas a milhares de trechos × centenas de pontos
+    numa caminhada). Não otimizado de propósito (Pilar 2).
+    """
+    t0 = pontos[0].time  # horário do 1º ponto = instante zero do áudio
+
+    pares: list[tuple[TrechoFala, PontoGPX]] = []
+    for trecho in trechos:
+        horario_fala = t0 + timedelta(seconds=trecho.inicio_segundos)
+        ponto_mais_proximo = min(
+            pontos,
+            key=lambda p: abs((p.time - horario_fala).total_seconds()),
+        )
+        pares.append((trecho, ponto_mais_proximo))
+    return pares
 
 def juntar_segmentos(textos: list[str]) -> str:
     """Junta os pedaços de texto num parágrafo limpo.
