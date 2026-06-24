@@ -1,6 +1,15 @@
 """Testes das funções puras do transcritor."""
 
-from transcritor import juntar_segmentos, extrair_itens, ItemColetado
+from datetime import datetime, timedelta
+
+from transcritor import (
+    juntar_segmentos,
+    extrair_itens,
+    ItemColetado,
+    TrechoFala,
+    PontoGPX,
+    cruzar_fala_com_local,
+)
 
 def test_juntar_segmentos_caso_normal():
     """Vários pedaços viram um parágrafo único, com espaço entre eles."""
@@ -45,3 +54,18 @@ def test_extrair_itens_vazio():
     resultado = extrair_itens("")
     esperado = []
     assert resultado == esperado
+
+def test_cruzar_acha_ponto_mais_proximo_no_tempo():
+    t0 = datetime(2026, 6, 21, 13, 0, 0)
+
+    ponto_0s = PontoGPX(time=t0, lat=-27.0, lon=-48.0, ele=None)
+    ponto_10s = PontoGPX(time=t0 + timedelta(seconds=10), lat=-27.1, lon=-48.1, ele=None)
+    ponto_20s = PontoGPX(time=t0 + timedelta(seconds=20), lat=-27.2, lon=-48.2, ele=None)
+
+    pontos = [ponto_0s, ponto_10s, ponto_20s]
+    
+    fala = TrechoFala(texto="tampinha", inicio_segundos=11.0, fim_segundos=12.0)
+
+    pares = cruzar_fala_com_local([fala], pontos)
+
+    assert pares == [(fala, ponto_10s)]
