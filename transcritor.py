@@ -7,6 +7,7 @@ A transcrição em si ainda não foi implementada.
 
 import argparse
 import sys
+import re
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -35,6 +36,33 @@ class TrechoFala:
 class ItemColetado:
     nome: str
     quantidade: int | None
+
+def extrair_itens(texto: str) -> list[ItemColetado]:
+    """Extrai itens (nome + quantidade opcional) de um trecho transcrito.
+
+    Espera o formato ditado: itens separados por vírgula, com a quantidade
+    — quando houver — no fim de cada item ("plástico 4"). Itens sem número
+    viram quantidade None ("isopor").
+
+    NÃO faz (limitações conscientes, Pilar 3):
+    - não distingue item real de comentário/ruído ("vai pegar sim" vira item);
+    - não corrige erro de transcrição (vento comendo consoante);
+    - não trata número por extenso ("quinze") nem número antes do nome.
+    """
+    itens: list[ItemColetado] = []
+    for pedaco in texto.split(","):
+        pedaco = pedaco.strip(" .")
+        if pedaco == "":
+            continue
+        m = re.search(r"(\d+)\s*$", pedaco)
+        if m is None:
+            nome = pedaco
+            quantidade = None
+        else:
+            nome = pedaco[:m.start(1)].strip()
+            quantidade = int(m.group(1))
+        itens.append(ItemColetado(nome, quantidade))
+    return itens
 
 class ErroDoUsuario(Exception): #um carro é um veículo, um cachorro é um animal, ErroDoUsuario é uma Exception. x=y
     """Erro previsível, com mensagem clara para a pessoa que usa o programa.
