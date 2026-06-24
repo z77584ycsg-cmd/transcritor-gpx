@@ -31,6 +31,11 @@ class TrechoFala:
     inicio_segundos: float
     fim_segundos: float
 
+@dataclass
+class ItemColetado:
+    nome: str
+    quantidade: int | None
+
 class ErroDoUsuario(Exception): #um carro é um veículo, um cachorro é um animal, ErroDoUsuario é uma Exception. x=y
     """Erro previsível, com mensagem clara para a pessoa que usa o programa.
     Diferente de um erro inesperado (bug): esta é uma condição que sabíamos
