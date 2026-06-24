@@ -12,6 +12,7 @@ from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from faster_whisper import WhisperModel
+from bisect import bisect_left
 
 @dataclass
 class PontoGPX:
@@ -142,6 +143,36 @@ def cruzar_fala_com_local(
         horario_fala = t0 + timedelta(seconds=trecho.inicio_segundos)
         ponto_mais_proximo = min(
             pontos,
+            key=lambda p: abs((p.time - horario_fala).total_seconds()),
+        )
+        pares.append((trecho, ponto_mais_proximo))
+    return pares
+
+def cruzar_fala_com_local_rapido(
+    trechos: list[TrechoFala],
+    pontos: list[PontoGPX],
+) -> list[tuple[TrechoFala, PontoGPX]]:
+    """Igual a cruzar_fala_com_local, mas O(n log m) via busca binária.
+
+    Pressupõe `pontos` ordenado por tempo (o ler_gpx já entrega assim).
+    Mantida ao lado da versão ingênua de propósito: a ingênua é o oráculo
+    do teste de equivalência (Pilar 2 + Pilar 4).
+    """
+    t0 = pontos[0].time
+    tempos = [p.time for p in pontos]
+    pares: list[tuple[TrechoFala, PontoGPX]] = []
+    for trecho in trechos:
+        horario_fala = t0 + timedelta(seconds=trecho.inicio_segundos)
+        i = bisect_left(tempos, horario_fala)
+
+        candidatos = []
+        if i > 0:
+            candidatos.append(pontos[i - 1])
+        if i < len(pontos):
+            candidatos.append(pontos[i])
+
+        ponto_mais_proximo = min(
+            candidatos,
             key=lambda p: abs((p.time - horario_fala).total_seconds()),
         )
         pares.append((trecho, ponto_mais_proximo))

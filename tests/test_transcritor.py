@@ -9,6 +9,7 @@ from transcritor import (
     TrechoFala,
     PontoGPX,
     cruzar_fala_com_local,
+    cruzar_fala_com_local_rapido,
 )
 
 def test_juntar_segmentos_caso_normal():
@@ -69,3 +70,17 @@ def test_cruzar_acha_ponto_mais_proximo_no_tempo():
     pares = cruzar_fala_com_local([fala], pontos)
 
     assert pares == [(fala, ponto_10s)]
+
+def test_cruzar_rapido_equivale_ao_ingenuo():
+    t0 = datetime(2026, 6, 21, 13, 0, 0)
+
+    pontos = [
+        PontoGPX(time=t0 + timedelta(seconds=s), lat=-27.0, lon=-48.0, ele=None)
+        for s in range(0, 600, 20)
+    ]
+    trechos = [
+        TrechoFala(texto=f"item {s}", inicio_segundos=float(s), fim_segundos=float(s + 1))
+        for s in (5, 11, 19, 200, 533, 599)
+    ]
+
+    assert cruzar_fala_com_local(trechos, pontos) == cruzar_fala_com_local_rapido(trechos, pontos)
