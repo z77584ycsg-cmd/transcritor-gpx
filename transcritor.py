@@ -10,7 +10,7 @@ import sys
 import re
 import csv
 import json
-VERSAO = "0.4.0"
+VERSAO = "0.5.0"
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -37,11 +37,6 @@ class TrechoFala:
     fim_segundos: float
 
 @dataclass
-class ItemColetado:
-    nome: str
-    quantidade: int | None
-
-@dataclass
 class PalavraFala:
     """Uma palavra transcrita com seu tempo próprio. É a granularidade mais
     fina que o modelo fornece (word_timestamps=True) — a base para dar a cada
@@ -56,50 +51,66 @@ class ItemColetado:
     quantidade: int | None
     inicio_segundos: float  # tempo do item = início da sua 1ª palavra
 
-def extrair_itens(texto: str) -> list[ItemColetado]:
-    """Extrai itens (nome + quantidade opcional) de um trecho transcrito.
+def extrair_itens(palavras: list[PalavraFala]) -> list[ItemColetado]:
+    """Agrupa palavras em itens (nome + quantidade opcional + tempo).
 
-    Espera o formato ditado: itens separados por vírgula, com a quantidade
-    — quando houver — no fim de cada item ("plástico 4"). Itens sem número
-    viram quantidade None ("isopor").
+    Delimitador de item: palavra terminando em ',' ou '.'. O tempo do item é
+    o início da sua 1ª palavra. Item final sem pontuação é fechado no flush.
 
-    NÃO faz (limitações conscientes, Pilar 3):
-    - não distingue item real de comentário/ruído ("vai pegar sim" vira item);
-    - não corrige erro de transcrição (vento comendo consoante);
-    - não trata número por extenso ("quinze") nem número antes do nome.
+    Limitações conscientes (Pilar 3): não filtra ruído/repetição; não corrige
+    transcrição; não trata número por extenso; número solto vira item de nome
+    vazio (raro — o fluxo contínuo de palavras costuma colá-lo ao nome anterior).
     """
     itens: list[ItemColetado] = []
-    for pedaco in texto.split(","):
-        pedaco = pedaco.strip(" .")
-        if pedaco == "":
-            continue
-        m = re.search(r"(\d+)\s*$", pedaco)
-        if m is None:
-            nome = pedaco
-            quantidade = None
-        else:
-            nome = pedaco[:m.start(1)].strip()
-            quantidade = int(m.group(1))
-        itens.append(ItemColetado(nome, quantidade))
+    buffer: list[str] = []
+    inicio_item: float | None = None
+    LIMITE_PALAVRAS = 4
+
+    def flush() -> None:
+        nonlocal inicio_item
+        texto = " ".join(buffer).strip()
+        if texto:
+            m = re.search(r"(\d+)\s*$", texto)
+            if m is None:
+                nome, quantidade = texto, None
+            else:
+                nome = texto[:m.start(1)].strip()
+                quantidade = int(m.group(1))
+            if nome:  # número órfão (nome vazio) é ruído de pontuação → descarta
+                itens.append(ItemColetado(nome, quantidade, inicio_item))
+        buffer.clear()
+        inicio_item = None
+
+    for p in palavras:
+        if not buffer:
+            inicio_item = p.inicio_segundos
+        token = p.texto.strip()
+        fecha = token.endswith((",", "."))
+        token = token.rstrip(",.").strip()
+        if token:
+            buffer.append(token)
+        if fecha or len(buffer) >= LIMITE_PALAVRAS:
+            flush()
+    flush()  # último item sem pontuação final
+
     return itens
 
 def montar_linhas_csv(
-    pares: list[tuple[TrechoFala, PontoGPX]],
+    pares: list[tuple[ItemColetado, PontoGPX]],
 ) -> list[dict]:
-    """Transforma os pares (fala, ponto) em linhas granulares: uma por item.
+    """Transforma pares (item, ponto) em linhas de CSV — uma por item.
 
-    Função PURA: não escreve arquivo, só produz os registros. Cada item de
-    cada trecho vira uma linha com nome, quantidade e coordenada do ponto.
+    Pura. Cada item já vem com sua própria coordenada (granularidade fina,
+    Pilar 3): o laço por trecho saiu daqui e virou cruzamento por item no main.
     """
     linhas: list[dict] = []
-    for trecho, ponto in pares:
-        for item in extrair_itens(trecho.texto):
-            linhas.append({
-                "nome": item.nome,
-                "quantidade": item.quantidade,
-                "latitude": ponto.lat,
-                "longitude": ponto.lon,
-            })
+    for item, ponto in pares:
+        linhas.append({
+            "nome": item.nome,
+            "quantidade": item.quantidade,
+            "latitude": ponto.lat,
+            "longitude": ponto.lon,
+        })
     return linhas
 
 class ErroDoUsuario(Exception): #um carro é um veículo, um cachorro é um animal, ErroDoUsuario é uma Exception. x=y
@@ -138,32 +149,34 @@ def ler_gpx(caminho: Path) -> list[PontoGPX]:
                 ))
     return pontos
 
-def transcrever(caminho: Path, modelo: str) -> list[TrechoFala]:
-    """Transcreve um áudio e devolve a lista de trechos de fala.
+def transcrever(caminho: Path, modelo: str) -> list[PalavraFala]:
+    """Transcreve um áudio e devolve a lista de PALAVRAS com tempo próprio.
 
-    Esta função tem EFEITO COLATERAL: carrega um modelo pesado e lê o disco.
-    Por isso ela é difícil de testar automaticamente — e está separada de
-    propósito da lógica pura (ver `juntar_segmentos`).
+    Efeito colateral: carrega modelo pesado e lê disco. word_timestamps=True
+    dá o tempo de cada palavra — a granularidade que cada item precisa para
+    ganhar sua própria coordenada.
     """
     print(f"Carregando modelo '{modelo}' (na 1ª vez, baixa os pesos)...")
     whisper = WhisperModel(modelo, device="cpu", compute_type="int8")
 
-    print("Transcrevendo... (pode levar alguns segundos)")
+    print("Transcrevendo... (pode levar alguns minutos)")
     segmentos, _info = whisper.transcribe(
         str(caminho),
         language="pt",
         vad_filter=True,
         condition_on_previous_text=False,
+        word_timestamps=True,
     )
 
-    trechos: list[TrechoFala] = []
+    palavras: list[PalavraFala] = []
     for segmento in segmentos:
-        trechos.append(TrechoFala(
-            texto=segmento.text.strip(),
-            inicio_segundos=segmento.start,
-            fim_segundos=segmento.end,
-        ))
-    return trechos
+        for w in (segmento.words or []):
+            palavras.append(PalavraFala(
+                texto=w.word,
+                inicio_segundos=w.start,
+                fim_segundos=w.end,
+            ))
+    return palavras
 
 def cruzar_fala_com_local(
     trechos: list[TrechoFala],
@@ -218,6 +231,32 @@ def cruzar_fala_com_local_rapido(
             key=lambda p: abs((p.time - horario_fala).total_seconds()),
         )
         pares.append((trecho, ponto_mais_proximo))
+    return pares
+
+def cruzar_itens_com_local(
+    itens: list[ItemColetado],
+    pontos: list[PontoGPX],
+) -> list[tuple[ItemColetado, PontoGPX]]:
+    """Associa cada ITEM ao ponto GPX mais próximo no tempo (O(n log m)).
+
+    Mesma mecânica da busca binária por trecho, mas no grão do item: cada
+    item carrega seu inicio_segundos, então ganha sua própria coordenada.
+    """
+    t0 = pontos[0].time
+    tempos = [p.time for p in pontos]
+    pares: list[tuple[ItemColetado, PontoGPX]] = []
+    for item in itens:
+        horario = t0 + timedelta(seconds=item.inicio_segundos)
+        i = bisect_left(tempos, horario)
+
+        candidatos = []
+        if i > 0:
+            candidatos.append(pontos[i - 1])
+        if i < len(pontos):
+            candidatos.append(pontos[i])
+
+        ponto = min(candidatos, key=lambda p: abs((p.time - horario).total_seconds()))
+        pares.append((item, ponto))
     return pares
 
 def juntar_segmentos(textos: list[str]) -> str:
@@ -278,10 +317,11 @@ def main() -> None:
             raise ErroDoUsuario(f"Arquivo GPX não encontrado:\n {gpx_caminho}\n"
                                 "Verifique o caminho ou passe outro com --gpx.")
 
-        trechos = transcrever(audio, modelo=args.model)
+        palavras = transcrever(audio, modelo=args.model)
+        itens = extrair_itens(palavras)
 
         pontos = ler_gpx(gpx_caminho)
-        pares = cruzar_fala_com_local_rapido(trechos, pontos)
+        pares = cruzar_itens_com_local(itens, pontos)
 
         linhas = montar_linhas_csv(pares)
         proveniencia = montar_proveniencia(audio, gpx_caminho, args.model)

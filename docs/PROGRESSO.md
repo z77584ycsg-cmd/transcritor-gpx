@@ -122,6 +122,11 @@ transcritor-gpx/
   (Pilar 3 = honestidade):** não distingue item real de ruído; não corrige erro
   de transcrição; **separa só por vírgula** (não por ponto — ver débito de
   campo nº 2); não trata número por extenso nem número antes do nome.
+  --adicionado
+  Quando o modelo não pontua, um teto de LIMITE_PALAVRAS força o corte
+    (fronteira heurística, não real): troca 1 item-monstro por vários
+    grosseiros — perda menor que engolir tudo num nome só.
+  --fim add manual, padronizar proxima vez
 - **`montar_linhas_csv(pares)`** *(novo na Fatia 4)* — **função PURA**.
   Transforma `list[tuple[TrechoFala, PontoGPX]]` em `list[dict]`, **uma linha
   por item** (duplo-laço: pares → itens de cada trecho). Cada item herda a

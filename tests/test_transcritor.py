@@ -8,6 +8,7 @@ from transcritor import (
     extrair_itens,
     ItemColetado,
     TrechoFala,
+    PalavraFala,
     PontoGPX,
     cruzar_fala_com_local,
     cruzar_fala_com_local_rapido,
@@ -31,34 +32,62 @@ def test_juntar_segmentos_remove_espacos_das_pontas():
     entrada = ["  oi  ", "  mundo  "]
     assert juntar_segmentos(entrada) == "oi mundo"
 
-def test_extrair_itens_caso_normal():
-    frase = "Tampinhas 15, isopor, plástico 4, microplástico 100."
-    resultado = extrair_itens(frase)
-    esperado = [
-        ItemColetado("Tampinhas", 15),
-        ItemColetado("isopor", None),
-        ItemColetado("plástico", 4),
-        ItemColetado("microplástico", 100),
+def _palavras(*pares):
+    return [PalavraFala(t, i, i + 0.5) for t, i in pares]
+
+
+def test_extrair_itens_normal():
+    itens = extrair_itens(_palavras(
+        ("Tampinhas", 10.0), ("15,", 10.4),
+        ("isopor,", 11.0),
+        ("plástico", 12.0), ("4,", 12.4),
+    ))
+    assert itens == [
+        ItemColetado("Tampinhas", 15, 10.0),
+        ItemColetado("isopor", None, 11.0),
+        ItemColetado("plástico", 4, 12.0),
     ]
-    assert resultado == esperado
+
 
 def test_extrair_itens_sem_numero():
-    resultado = extrair_itens("isopor")
-    esperado = [ItemColetado("isopor", None)]
-    assert resultado == esperado
-
-def test_extrair_itens_limpeza():
-    resultado = extrair_itens("plástico 4,, isopor .")
-    esperado = [
-        ItemColetado("plástico", 4),
-        ItemColetado("isopor", None),
+    assert extrair_itens(_palavras(("isopor,", 5.0))) == [
+        ItemColetado("isopor", None, 5.0)
     ]
-    assert resultado == esperado
+
+
+def test_extrair_itens_separa_por_ponto():
+    itens = extrair_itens(_palavras(("Canudo.", 7.0), ("Tampinha", 8.0), ("3.", 8.5)))
+    assert itens == [
+        ItemColetado("Canudo", None, 7.0),
+        ItemColetado("Tampinha", 3, 8.0),
+    ]
+
+
+def test_extrair_itens_ultimo_sem_pontuacao():
+    itens = extrair_itens(_palavras(("isopor,", 1.0), ("corda", 2.0)))
+    assert itens == [
+        ItemColetado("isopor", None, 1.0),
+        ItemColetado("corda", None, 2.0),  # sem vírgula final -> flush no fim
+    ]
+
 
 def test_extrair_itens_vazio():
-    resultado = extrair_itens("")
-    esperado = []
-    assert resultado == esperado
+    assert extrair_itens([]) == []
+
+def test_extrair_itens_corta_sem_pontuacao():
+    # modelo não pontuou: 6 palavras coladas sem vírgula/ponto
+    itens = extrair_itens(_palavras(
+        ("microplástico", 1.0), ("3", 1.2), ("isopor", 1.4),
+        ("tampinha", 1.6), ("lápis", 1.8), ("canudo", 2.0),
+    ))
+    # teto=4 → corta em vez de virar 1 nome quilométrico; nenhum item gigante
+    assert all(len(i.nome.split()) <= 4 for i in itens)
+    assert len(itens) >= 2
+
+def test_extrair_itens_descarta_numero_orfao():
+    # modelo pôs vírgula antes do número: "...canudo, 2"
+    itens = extrair_itens(_palavras(("canudo,", 1.0), ("2,", 1.3)))
+    assert itens == [ItemColetado("canudo", None, 1.0)]  # o "2" órfão some
 
 def test_cruzar_acha_ponto_mais_proximo_no_tempo():
     t0 = datetime(2026, 6, 21, 13, 0, 0)
@@ -90,12 +119,12 @@ def test_cruzar_rapido_equivale_ao_ingenuo():
     assert cruzar_fala_com_local(trechos, pontos) == cruzar_fala_com_local_rapido(trechos, pontos)
 
 def test_montar_linhas_csv_granular_e_preserva_none():
-    t0 = datetime(2026, 6, 21, 13, 0, 0)
-    ponto = PontoGPX(time=t0, lat=-27.5, lon=-48.4, ele=None)
-    fala = TrechoFala(texto="tampinhas 15, isopor", inicio_segundos=0.0, fim_segundos=1.0)
-
-    linhas = montar_linhas_csv([(fala, ponto)])
-
+    ponto = PontoGPX(time=datetime(2026, 6, 21, 13, 0, 0), lat=-27.5, lon=-48.4, ele=None)
+    pares = [
+        (ItemColetado("tampinhas", 15, 0.0), ponto),
+        (ItemColetado("isopor", None, 0.0), ponto),
+    ]
+    linhas = montar_linhas_csv(pares)
     assert linhas == [
         {"nome": "tampinhas", "quantidade": 15, "latitude": -27.5, "longitude": -48.4},
         {"nome": "isopor", "quantidade": None, "latitude": -27.5, "longitude": -48.4},
