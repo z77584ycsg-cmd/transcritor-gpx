@@ -194,22 +194,34 @@ def main() -> None:
     parser.add_argument("--audio", required=True, help="Caminho do arquivo de áudio.")
     parser.add_argument("--model", default="small",
                         help="Modelo Whisper: tiny, base, small, medium, large-v3.")
+    parser.add_argument("--gpx", required=True, help="Caminho do arquivo GPX.")
     args = parser.parse_args()
 
     audio = Path(args.audio)
+    gpx_caminho = Path(args.gpx)
 
     try:
         validar_audio(audio)
+        print(f"Áudio validado: {audio}")
+
+        if not gpx_caminho.exists():
+            raise ErroDoUsuario(f"Arquivo GPX não encontrado:\n {gpx_caminho}\n"
+                                "Verifique o caminho ou passe outro com --gpx.")
+
+        trechos = transcrever(audio, modelo=args.model)
+
+        pontos = ler_gpx(gpx_caminho)
+        pares = cruzar_fala_com_local_rapido(trechos, pontos)
+
+        print("--- COLETA GEORREFERENCIADA ---")
+        for trecho, ponto in pares:
+            itens = extrair_itens(trecho.texto)
+            for item in itens:
+                qtd = item.quantidade if item.quantidade is not None else "?"
+                print(f"{item.nome} ({qtd}) @ {ponto.lat:.5f}, {ponto.lon:.5f}")
+
     except ErroDoUsuario as erro:
         print(f"\nERRO: {erro}\n", file=sys.stderr)
         sys.exit(1)
-    
-    print(f"Áudio validado: {audio}")
-
-    trechos = transcrever(audio, modelo=args.model)
-    print("--- TRANSCRIÇÃO ---")
-    texto = juntar_segmentos([trecho.texto for trecho in trechos])
-    print(texto)
-
 if __name__ == "__main__":
     main()
