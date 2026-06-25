@@ -259,15 +259,6 @@ def cruzar_itens_com_local(
         pares.append((item, ponto))
     return pares
 
-def juntar_segmentos(textos: list[str]) -> str:
-    """Junta os pedaços de texto num parágrafo limpo.
-
-    Esta função é PURA: recebe uma lista de textos e devolve uma string,
-    sem tocar em disco, rede ou modelo. Por isso é fácil de testar — e será,
-    na próxima fatia.
-    """
-    return " ".join(texto.strip() for texto in textos).strip()
-
 def escrever_csv(caminho: Path, linhas: list[dict]) -> None:
     """Escreve as linhas granulares num CSV. Efeito colateral: toca disco."""
     colunas = ["nome", "quantidade", "latitude", "longitude"]
