@@ -8,6 +8,7 @@ A transcrição em si ainda não foi implementada.
 import argparse
 import sys
 import re
+import csv
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -64,6 +65,25 @@ def extrair_itens(texto: str) -> list[ItemColetado]:
             quantidade = int(m.group(1))
         itens.append(ItemColetado(nome, quantidade))
     return itens
+
+def montar_linhas_csv(
+    pares: list[tuple[TrechoFala, PontoGPX]],
+) -> list[dict]:
+    """Transforma os pares (fala, ponto) em linhas granulares: uma por item.
+
+    Função PURA: não escreve arquivo, só produz os registros. Cada item de
+    cada trecho vira uma linha com nome, quantidade e coordenada do ponto.
+    """
+    linhas: list[dict] = []
+    for trecho, ponto in pares:
+        for item in extrair_itens(trecho.texto):
+            linhas.append({
+                "nome": item.nome,
+                "quantidade": item.quantidade,
+                "latitude": ponto.lat,
+                "longitude": ponto.lon,
+            })
+    return linhas
 
 class ErroDoUsuario(Exception): #um carro é um veículo, um cachorro é um animal, ErroDoUsuario é uma Exception. x=y
     """Erro previsível, com mensagem clara para a pessoa que usa o programa.
@@ -187,6 +207,14 @@ def juntar_segmentos(textos: list[str]) -> str:
     """
     return " ".join(texto.strip() for texto in textos).strip()
 
+def escrever_csv(caminho: Path, linhas: list[dict]) -> None:
+    """Escreve as linhas granulares num CSV. Efeito colateral: toca disco."""
+    colunas = ["nome", "quantidade", "latitude", "longitude"]
+    with caminho.open("w", encoding="utf-8-sig", newline="") as arquivo:
+        escritor = csv.DictWriter(arquivo, fieldnames=colunas)
+        escritor.writeheader()
+        escritor.writerows(linhas)
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Transcreve um áudio e cruza com pontos de um GPX."
@@ -213,12 +241,10 @@ def main() -> None:
         pontos = ler_gpx(gpx_caminho)
         pares = cruzar_fala_com_local_rapido(trechos, pontos)
 
-        print("--- COLETA GEORREFERENCIADA ---")
-        for trecho, ponto in pares:
-            itens = extrair_itens(trecho.texto)
-            for item in itens:
-                qtd = item.quantidade if item.quantidade is not None else "?"
-                print(f"{item.nome} ({qtd}) @ {ponto.lat:.5f}, {ponto.lon:.5f}")
+        linhas = montar_linhas_csv(pares)
+        saida_csv = Path("coleta.csv")
+        escrever_csv(saida_csv, linhas)
+        print(f"Coleta salva em: {saida_csv}  ({len(linhas)} itens)")
 
     except ErroDoUsuario as erro:
         print(f"\nERRO: {erro}\n", file=sys.stderr)

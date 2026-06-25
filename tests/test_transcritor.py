@@ -10,6 +10,7 @@ from transcritor import (
     PontoGPX,
     cruzar_fala_com_local,
     cruzar_fala_com_local_rapido,
+    montar_linhas_csv,
 )
 
 def test_juntar_segmentos_caso_normal():
@@ -84,3 +85,15 @@ def test_cruzar_rapido_equivale_ao_ingenuo():
     ]
 
     assert cruzar_fala_com_local(trechos, pontos) == cruzar_fala_com_local_rapido(trechos, pontos)
+
+def test_montar_linhas_csv_granular_e_preserva_none():
+    t0 = datetime(2026, 6, 21, 13, 0, 0)
+    ponto = PontoGPX(time=t0, lat=-27.5, lon=-48.4, ele=None)
+    fala = TrechoFala(texto="tampinhas 15, isopor", inicio_segundos=0.0, fim_segundos=1.0)
+
+    linhas = montar_linhas_csv([(fala, ponto)])
+
+    assert linhas == [
+        {"nome": "tampinhas", "quantidade": 15, "latitude": -27.5, "longitude": -48.4},
+        {"nome": "isopor", "quantidade": None, "latitude": -27.5, "longitude": -48.4},
+    ]
