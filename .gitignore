@@ -1,9 +1,6 @@
-# Ambiente virtual — recriável, nunca versionar
 .venv/
-
-# Cache do Python — gerado automaticamente
 __pycache__/
 *.pyc
-
-# Saídas geradas pelo programa — não são código-fonte
 saidas/
+*.csv
+*.json

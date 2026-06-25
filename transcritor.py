@@ -9,9 +9,11 @@ import argparse
 import sys
 import re
 import csv
+import json
+VERSAO = "0.4.0"
 from pathlib import Path
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from faster_whisper import WhisperModel
 from bisect import bisect_left
 
@@ -132,7 +134,12 @@ def transcrever(caminho: Path, modelo: str) -> list[TrechoFala]:
     whisper = WhisperModel(modelo, device="cpu", compute_type="int8")
 
     print("Transcrevendo... (pode levar alguns segundos)")
-    segmentos, _info = whisper.transcribe(str(caminho), language="pt")
+    segmentos, _info = whisper.transcribe(
+        str(caminho),
+        language="pt",
+        vad_filter=True,
+        condition_on_previous_text=False,
+    )
 
     trechos: list[TrechoFala] = []
     for segmento in segmentos:
@@ -215,6 +222,26 @@ def escrever_csv(caminho: Path, linhas: list[dict]) -> None:
         escritor.writeheader()
         escritor.writerows(linhas)
 
+def montar_proveniencia(audio: Path, gpx: Path, modelo: str) -> dict:
+    """Metadados de COMO a saída foi gerada
+
+    Função PURA quanto à lógica, mas lê o relógio — o timestamp é o único
+    ponto não-determinístico, isolado aqui de propósito.
+    """
+    return {
+        "versao_transcritor": VERSAO,
+        "modelo_whisper": modelo,
+        "gerado_em": datetime.now(timezone.utc).isoformat(),
+        "audio_origem": audio.name,
+        "gpx_origem": gpx.name,
+    }
+
+def escrever_json(caminho: Path, proveniencia: dict, linhas: list[dict]) -> None:
+    """Escreve um JSON autossuficiente: COMO foi gerado + os dados (Pilar 5)."""
+    payload = {"proveniencia": proveniencia, "itens": linhas}
+    with caminho.open("w", encoding="utf-8") as arquivo:
+        json.dump(payload, arquivo, ensure_ascii=False, indent=2)
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Transcreve um áudio e cruza com pontos de um GPX."
@@ -242,9 +269,14 @@ def main() -> None:
         pares = cruzar_fala_com_local_rapido(trechos, pontos)
 
         linhas = montar_linhas_csv(pares)
-        saida_csv = Path("coleta.csv")
+        proveniencia = montar_proveniencia(audio, gpx_caminho, args.model)
+
+        nome_base = audio.stem
+        saida_csv = Path(f"{nome_base}.csv")
+        saida_json = Path(f"{nome_base}.json")
         escrever_csv(saida_csv, linhas)
-        print(f"Coleta salva em: {saida_csv}  ({len(linhas)} itens)")
+        escrever_json(saida_json, proveniencia, linhas)
+        print(f"Coleta salva: {saida_csv} e {saida_json}  ({len(linhas)} itens)")
 
     except ErroDoUsuario as erro:
         print(f"\nERRO: {erro}\n", file=sys.stderr)

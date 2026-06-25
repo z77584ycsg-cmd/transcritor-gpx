@@ -1,5 +1,6 @@
 """Testes das funções puras do transcritor."""
 
+from pathlib import Path
 from datetime import datetime, timedelta
 
 from transcritor import (
@@ -11,6 +12,8 @@ from transcritor import (
     cruzar_fala_com_local,
     cruzar_fala_com_local_rapido,
     montar_linhas_csv,
+    montar_proveniencia,
+    VERSAO,
 )
 
 def test_juntar_segmentos_caso_normal():
@@ -97,3 +100,16 @@ def test_montar_linhas_csv_granular_e_preserva_none():
         {"nome": "tampinhas", "quantidade": 15, "latitude": -27.5, "longitude": -48.4},
         {"nome": "isopor", "quantidade": None, "latitude": -27.5, "longitude": -48.4},
     ]
+
+def test_montar_proveniencia_campos_estaveis():
+    meta = montar_proveniencia(
+        audio=Path("audios_teste/teste_1.m4a"),
+        gpx=Path("coleta_1.gpx"),
+        modelo="small",
+    )
+
+    assert meta["versao_transcritor"] == VERSAO
+    assert meta["modelo_whisper"] == "small"
+    assert meta["audio_origem"] == "teste_1.m4a"
+    assert meta["gpx_origem"] == "coleta_1.gpx"
+    assert "gerado_em" in meta
