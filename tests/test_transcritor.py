@@ -1,17 +1,20 @@
 """Testes das funções puras do transcritor."""
 
+import csv
 from pathlib import Path
 from datetime import datetime, timedelta
 
 from transcritor import (
     extrair_itens,
     filtrar_itens,
+    escrever_csv,
     ItemColetado,
     TrechoFala,
     PalavraFala,
     PontoGPX,
     cruzar_fala_com_local,
     cruzar_fala_com_local_rapido,
+    cruzar_itens_com_local,
     montar_linhas_csv,
     montar_proveniencia,
     VERSAO,
@@ -103,6 +106,21 @@ def test_cruzar_rapido_equivale_ao_ingenuo():
 
     assert cruzar_fala_com_local(trechos, pontos) == cruzar_fala_com_local_rapido(trechos, pontos)
 
+def test_cruzar_itens_acha_ponto_mais_proximo():
+    t0 = datetime(2026, 6, 21, 13, 0, 0)
+
+    ponto_0s = PontoGPX(time=t0, lat=-27.0, lon=-48.0, ele=None)
+    ponto_10s = PontoGPX(time=t0 + timedelta(seconds=10), lat=-27.1, lon=-48.1, ele=None)
+    ponto_20s = PontoGPX(time=t0 + timedelta(seconds=20), lat=-27.2, lon=-48.2, ele=None)
+
+    pontos = [ponto_0s, ponto_10s, ponto_20s]
+
+    item = ItemColetado(nome="tampinha", quantidade=None, inicio_segundos=11.0)
+
+    pares = cruzar_itens_com_local([item], pontos)
+
+    assert pares == [(item, ponto_10s)]
+
 def test_montar_linhas_csv_granular_e_preserva_none():
     ponto = PontoGPX(time=datetime(2026, 6, 21, 13, 0, 0), lat=-27.5, lon=-48.4, ele=None)
     pares = [
@@ -127,6 +145,8 @@ def test_montar_proveniencia_campos_estaveis():
     assert meta["audio_origem"] == "teste_1.m4a"
     assert meta["gpx_origem"] == "coleta_1.gpx"
     assert "gerado_em" in meta
+    assert meta["schema"]["colunas"] == ["nome", "quantidade", "latitude", "longitude"]
+    assert "quantidade_null" in meta["schema"]
 
 def test_filtrar_remove_ruido_puro():
     itens = [
@@ -150,3 +170,16 @@ def test_filtrar_preserva_substantivo_com_ruido():
 
 def test_filtrar_vazio():
     assert filtrar_itens([]) == []
+
+def test_csv_tem_schema_estavel(tmp_path):
+    ponto = PontoGPX(time=datetime(2026, 6, 21, 13, 0, 0), lat=-27.5, lon=-48.4, ele=None)
+    pares = [(ItemColetado("isopor", None, 0.0), ponto)]
+    linhas = montar_linhas_csv(pares)
+
+    caminho = tmp_path / "saida.csv"
+    escrever_csv(caminho, linhas)
+
+    with caminho.open(encoding="utf-8-sig", newline="") as f:
+        cabecalho = next(csv.reader(f))
+
+    assert cabecalho == ["nome", "quantidade", "latitude", "longitude"]

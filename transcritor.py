@@ -309,6 +309,10 @@ def montar_proveniencia(audio: Path, gpx: Path, modelo: str) -> dict:
         "gerado_em": datetime.now(timezone.utc).isoformat(),
         "audio_origem": audio.name,
         "gpx_origem": gpx.name,
+        "schema": {
+            "colunas": ["nome", "quantidade", "latitude", "longitude"],
+            "quantidade_null": "nao foi ditado numero; 1 item implicito (NAO e zero)",
+        },
     }
 
 def escrever_json(caminho: Path, proveniencia: dict, linhas: list[dict]) -> None:

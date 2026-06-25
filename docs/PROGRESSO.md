@@ -6,6 +6,50 @@
 
 ---
 
+## BLOCO 0 — Decisão de escopo (MARCO — define o que o projeto É)
+
+**O transcritor-gpx é um FORNECEDOR DE DADOS CONFIÁVEIS, não uma ferramenta de
+análise.** Ele entrega, por coleta, um conjunto granular e padronizado:
+**dejeto, quantidade, latitude, longitude** — em **CSV** e **JSON** (este último
+com proveniência). Ponto final do escopo.
+
+Toda análise a jusante — **mapa de calor, previsão de lixo, séries temporais,
+dashboards** — é responsabilidade de **outros agentes/aplicações que consomem a
+saída**. Nada disso mora neste repositório.
+
+### Por que essa fronteira é a certa (e não um corte por preguiça)
+- É o Pilar 3 levado à conclusão: modela-se no grão fino (item) e persiste-se
+  granular; **agregação é derivável pelo consumidor**, o inverso não.
+- O projeto deixa de "fazer tudo mais ou menos" e passa a **fazer uma coisa bem**:
+  ser a fonte. Escopo nítido, fronteira defensável.
+- **Mata por design** (não "fica pra depois"): `gerar_mapa_calor` e o
+  `_agrupar_por_distancia` (clustering O(n³)) da referência `transcrever_coleta.py`
+  — nunca foram portados, e agora se sabe que **não devem ser**. O único consumidor
+  deles seria o mapa, que é fora de escopo.
+
+### O que essa decisão passa a EXIGIR (contrato vira interface pública)
+No instante em que outro agente consome o CSV sem perguntar nada, a saída deixa
+de ser conveniência e vira **promessa**. Três obrigações sobem de prioridade
+(todas pequenas, todas na linha "alimenta decisão/downstream" do Pilar 4):
+1. **Schema estável e versionado** — as colunas (`nome, quantidade, latitude,
+   longitude`) são contrato. Alterá-las é *breaking change*. O `versao_transcritor`
+   (já existe na proveniência, Pilar 5) deixa de ser decorativo e vira a chave pela
+   qual o consumidor sabe com qual contrato fala.
+2. **Semântica do `null` documentada** — `quantidade: None` = "não foi ditado
+   número" (1 item implícito), **≠ zero**. Óbvio para quem coletou, ambíguo para
+   quem consome → tem de estar escrito onde o consumidor lê.
+3. **Validação de schema na saída** — teste afirmando que o CSV sai com exatamente
+   estas colunas, nesta ordem. Deixa de ser zelo e vira a rede que impede quebrar o
+   consumidor sem perceber.
+
+### Abertura para o futuro (sem arrastar o projeto)
+As análises ficam documentadas como **pontos de extensão para consumidores**, não
+como trabalho pendente deste repo. "Terminado" aqui significa: a fonte é confiável,
+padronizada e versionada — melhorias futuras são de quem consome, ou um v2 do
+contrato, conscientemente versionado.
+
+---
+
 ## BLOCO 1 — Estado do projeto
 
 ### O que é
@@ -13,7 +57,7 @@ Ferramenta de linha de comando (Python) que transcreve um áudio com **Whisper
 local** (faster-whisper, 100% offline) e cruza cada item ditado com os pontos de
 um arquivo **GPX**, para georreferenciar o que foi coletado. Caso de uso real:
 levantamento de lixo de praia, ditando os itens encontrados enquanto um app
-grava o trajeto.
+grava o trajeto. **Entrega = dados (CSV/JSON), não análise** (ver Bloco 0).
 
 Dois objetivos, nesta ordem:
 1. **Aprender boas práticas de programação** (objetivo principal).
@@ -29,7 +73,7 @@ Dois objetivos, nesta ordem:
 ### Pipeline atual (`transcritor.py`, VERSAO = "0.5.0")
 `main` executa, em ordem:
 `validar_audio` → checa GPX → `transcrever` (palavras) → `extrair_itens` →
-`ler_gpx` → `cruzar_itens_com_local` → `montar_linhas_csv` →
+**`filtrar_itens`** → `ler_gpx` → `cruzar_itens_com_local` → `montar_linhas_csv` →
 `escrever_csv` + `escrever_json` (com proveniência).
 
 Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
@@ -44,6 +88,12 @@ Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
   `ItemColetado` com tempo = início da 1ª palavra do grupo. Teto
   `LIMITE_PALAVRAS = 4` força flush quando o modelo não pontua (rede de
   segurança). Descarta número órfão (nome vazio = ruído de pontuação).
+- **`filtrar_itens(itens)`** — PURA (NOVO, Débito nº3). Remove ruído de fala que
+  não nomeia item. Regra **conservadora por token**: descarta um item só se TODOS
+  os tokens do nome estão em `TOKENS_RUIDO`. "vai pegar sim" morre; "pega esse
+  isopor" sobrevive (tem substantivo). Filosofia: na dúvida, deixa passar — falso
+  positivo perde dado em silêncio; lixo que escapa é visível e apagável.
+  `TOKENS_RUIDO` é **semente**, a calibrar com `palavras_coleta_1.json`.
 - **`transcrever(caminho, modelo)`** — EFEITO COLATERAL. `word_timestamps=True`,
   `vad_filter=True`, `condition_on_previous_text=False`. Devolve `list[PalavraFala]`.
 - **`ler_gpx(caminho)`** — efeito colateral (lê disco). Entrega pontos ordenados
@@ -52,142 +102,122 @@ Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
   (bisect, O(n log m), por trecho) — mantidas como **par de equivalência**: a
   ingênua é o oráculo do teste da rápida (Pilar 2 + 4).
 - **`cruzar_itens_com_local(itens, pontos)`** — bisect, O(n log m), **por item**.
-  Caminho de produção. Reúsa a mecânica do bisect no grão do item: cada item
-  carrega seu `inicio_segundos`, então ganha sua própria coordenada.
+  Caminho de produção. Cada item carrega seu `inicio_segundos`, então ganha sua
+  própria coordenada. ⚠️ **Sem teste direto hoje** (coberta só indiretamente pela
+  equivalência do trecho) — lacuna de Pilar 4 a fechar no contrato (ver Bloco 2).
 - **`montar_linhas_csv(pares)`** — PURA, uma linha por item.
 - **`escrever_csv`**, **`montar_proveniencia`** (PURA, só lê o relógio),
   **`escrever_json`** — saída + proveniência (Pilar 5).
 - `ErroDoUsuario`, `validar_audio` — fail fast com mensagem acionável (Pilar v1).
 
-> **Limpeza Fatia 5:** `juntar_segmentos` (resíduo da Fatia 1, sem chamador)
-> foi removida junto com seus 3 testes.
-
-### Testes (11, todos verdes)
+### Testes (14, todos verdes)
 - `extrair_itens`: normal, sem_numero, separa_por_ponto, ultimo_sem_pontuacao,
   vazio, corta_sem_pontuacao (teto), descarta_numero_orfao.
+- `filtrar_itens` (NOVO): remove_ruido_puro, preserva_substantivo_com_ruido
+  (circuito do falso positivo), vazio.
 - `cruzar`: acha_ponto_mais_proximo, rapido_equivale_ao_ingenuo (equivalência).
 - `montar_linhas_csv_granular_e_preserva_none`.
 - `montar_proveniencia_campos_estaveis`.
 
 ### Estado do Git
-- Branch `master`. Último marco: **Fatia 5 fechada** (alinhamento por palavra).
+- Branch `master`, árvore limpa.
+- Último marco: **Débito nº3 fechado e commitado** (`filtrar_itens` + 3 testes,
+  ligado no `main`).
 - Commit anterior relevante: `c8919ac` (granularidade ditado×coordenada +
   os dois `diagnostico_*.py`).
 
 ---
 
-## BLOCO 1.5 — Investigação da Fatia 5 (alinhamento temporal)
+## BLOCO 1.5 — Histórico da Fatia 5 (alinhamento temporal) — RESOLVIDO
 
-O teste de campo real (`coleta_1`: áudio + GPX da mesma coleta) revelou que
-8 itens caíam na **mesma** coordenada (`-27.52692, -48.41890`) apesar de ~30s de
-distância real. Investigação fechou assim:
+O teste de campo real (`coleta_1`) revelou 8 itens caindo na **mesma** coordenada
+apesar de ~30s de distância real. Fechamento:
 
-### Débito nº1 — PAGO (e a hipótese registrada foi FALSIFICADA pelo dado)
-- **Hipótese antiga:** o `vad_filter` reportaria timestamps relativos ao áudio
-  recortado (sem o silêncio), desalinhando o cruzamento.
-- **Falsificada:** o faster-whisper restaura os timestamps ao relógio do áudio
-  original (`SpeechTimestampsMap`). Os tempos **por palavra** bateram com o ground
-  truth cronometrado a olho nu com erro **sub-segundo**:
-  isqueiro 3705,6s (gt 3705), latinha 3715,4s (gt 3715), tampinha 3733,9s (gt 3734).
-- **Princípio que ficou:** a *forma* do sintoma tem que casar com a *forma* da
-  causa. Um offset é uma **translação** (preserva distância → desloca, não colapsa).
-  O sintoma era **colapso** → não vinha de offset, vinha de **granularidade**: o
-  cruzamento era por trecho, e o trecho `i=22` tinha 383s (~6 min) com 8 itens
-  dentro. Todos herdavam a coordenada do início do trecho.
-- **Correção:** cruzar **por item** usando `word_timestamps`. Validado em campo —
-  isqueiro e tampinha agora em coordenadas distintas.
-- **Morto de vez:** o `--offset-seconds` que o handoff previa resolveria um
-  problema que não existe (deslocamento), não o que existia (colapso).
-
-### Débito nº2 — PAGO (no mesmo refactor)
-Parser por palavra separa item em `,` **e** `.`. Resolve "Canudo. Tampinha." e os
-itens colados por ponto que o `large` produzia. O `split(",")` antigo era cego ao
-ponto; o parser por palavra não é.
+- **Causa real:** não era offset (translação preserva distância → desloca, não
+  colapsa). Era **granularidade**: o cruzamento era por trecho, e um trecho de
+  ~6 min continha 8 itens, todos herdando a coordenada do início do trecho.
+- **Correção:** cruzar **por item** via `word_timestamps`. Validado em campo —
+  itens distintos, coordenadas distintas. Erro por palavra vs. ground truth foi
+  sub-segundo (isqueiro 3705,6s / gt 3705; tampinha 3733,9s / gt 3734).
+- **Morto de vez:** o `--offset-seconds` previsto resolveria um problema que não
+  existe.
 
 ### Limitações conscientes (Pilar 3, documentadas)
-- **Fronteira em trecho sem pontuação:** quando o modelo não pontua, o teto de 4
-  palavras fatia em fronteiras **heurísticas, não reais** — troca 1 item-monstro
-  por vários grosseiros (perda menor que engolir tudo num nome só). É **limite do
-  modelo, não bug**. A alavanca real é a ditada (ver protocolo), não o parser.
+- **Fronteira em trecho sem pontuação:** sem pausa, o teto de 4 palavras fatia em
+  fronteiras heurísticas, não reais — limite do modelo, não bug. Alavanca real é a
+  ditada (protocolo), não o parser.
 - Não trata número por extenso, número antes do nome, nem corrige transcrição.
 
 ---
 
-## BLOCO 1.6 — Protocolo de captura (decisão de campo, NOVO)
+## BLOCO 1.6 — Protocolo de captura (a calibrar em campo)
 
-Causa-raiz do defeito de fronteira = ditada em rajada contínua (o Whisper só
-pontua quando ouve pausa). Ajustar a captura é mais barato e robusto que qualquer
-heurística de parser (não enxugar gelo). Próximas coletas:
+Causa-raiz do defeito de fronteira = ditada em rajada contínua. Ajustar a captura
+é mais barato que heurística de parser. Próximas coletas:
 
-- **1 GPX + 1 M4A por estirão** (não um áudio único de 70 min). Blocos de ~10 min:
-  transcrição iterável, perda contida se falhar, e **mantém o pressuposto
-  `t0 = pontos[0].time` válido** — cada áudio casa com seu próprio GPX, sem offset.
-- **Pausa nítida (~1s) entre itens** → força o modelo a pontuar → o parser acerta
-  a fronteira **real**, não a chutada. O teto de palavras vira rede de segurança
-  para o caso raro, não o mecanismo principal.
+- **1 GPX + 1 M4A por estirão** (blocos de ~10 min). Mantém `t0 = pontos[0].time`
+  válido, perda contida, transcrição iterável.
+- **Pausa nítida (~1s) entre itens** → força o modelo a pontuar → parser acerta a
+  fronteira real. Teto de palavras vira rede de segurança, não mecanismo principal.
 - **Quantidade logo após o nome** ("isopor … tampinha cinco … microplástico dez").
 
 ---
 
-## BLOCO 2 — Como retomar
+## BLOCO 2 — Como retomar e ENCERRAR
 
 ### Contrato pedagógico
-- **A pessoa digita TODO o código.** Modo atual: **prático** — explicação só do
-  necessário, ritmo acelerado, profundidade reservada ao que vale estudo isolado.
+- **A pessoa digita TODO o código.** Modo **prático**: explicação só do necessário,
+  ritmo acelerado, profundidade reservada ao que vale estudo isolado.
 - Passos pequenos: trecho → roda → cola o resultado → segue. Erro é material.
 - Commits frequentes; **a pessoa escreve as mensagens**; `git status` antes de
-  commitar é hábito a reforçar; `git commit -m` direto (sem editor).
-- Tom analítico, racional, respeitosamente desafiador — inclusive checando os
-  próprios fatos com os olhos, não pela palavra do outro.
+  commitar; `git commit -m` direto (sem editor).
+- Tom analítico, racional, respeitosamente desafiador.
 
 ### IMPORTANTE sobre contexto
-- **NÃO recolar os anexos** (padrões, código antigo). Já são arquivos do Projeto,
-  em `/mnt/project`, lidos **sob demanda**.
+- **NÃO recolar os anexos** (padrões, código antigo). São arquivos do Projeto, em
+  `/mnt/project`, lidos sob demanda.
 
 ### Padrões canônicos
-- **v1** (`AI_Coding_Standards_v1.md`) = guia **operacional** (fail fast, erros
-  acionáveis, separação de responsabilidades, privacidade de voz+geo → local).
-  **Válido.**
-- **v3** (`AI_Coding_Standards_v3.md`) = guia **estrutural**, **5 pilares**.
-  **Definitivo.**
-- **v2** = substituída pela v3, **ignorar**.
-- Projeto reclassificado como **reutilizável / alimenta decisão** → testes não são
-  opcionais.
+- **v1** (`AI_Coding_Standards_v1.md`) = guia **operacional**. Válido.
+- **v3** (`AI_Coding_Standards_v3.md`) = guia **estrutural**, **5 pilares**. Definitivo.
+- **v2** = substituída pela v3, ignorar.
+- Projeto = **fornecedor / alimenta decisão** → testes e schema não são opcionais.
 
 ### Plano em fatias
 - ✅ **Fatia 0** — Git + venv + esqueleto CLI.
-- ✅ **Fatia 1** — Transcrição + 1º teste (pura vs. efeito colateral; Pilar 4).
-- ✅ **Fatia 2** — Ler GPX + cruzar no tempo (dataclass; Pilar 2: O(n×m) + bisect).
+- ✅ **Fatia 1** — Transcrição + 1º teste.
+- ✅ **Fatia 2** — Ler GPX + cruzar no tempo (O(n×m) + bisect).
 - ✅ **Fatia 3** — Extração estruturada dos itens (Pilar 3).
 - ✅ **Fatia 4** — Saídas CSV/JSON granular + proveniência (Pilar 5).
-- ✅ **Fatia 5** — Alinhamento por palavra: cada item ganha tempo/coordenada
-  própria. Débitos nº1 e nº2 pagos. Protocolo de captura definido.
-- ⏳ **Próxima** — Débito nº3 (filtro de lixo semântico) + validação em campo do
-  protocolo de captura novo. Mapa de calor (visual) fica por último.
+- ✅ **Fatia 5** — Alinhamento por palavra. Débitos nº1 e nº2 pagos.
+- ✅ **Fatia 6** — Filtro de lixo semântico (`filtrar_itens`). Débito nº3 pago.
+- ✅ **MARCO** — Escopo definido: **fornecedor de dados** (Bloco 0).
 
-### Débitos abertos
-- **nº3 — filtro de lixo semântico** (ADIADO de propósito). Itens espúrios
-  ("vai pegar sim", repetição) não são filtrados. Faz mais sentido **agora**, que
-  alinhamento e pontuação já estão resolvidos.
+### Fila de encerramento (a fonte está quase pronta — esta é a lista que FECHA)
+Ordem deliberada:
+1. **Validação de campo** do protocolo de captura (Bloco 1.6) — precisa do áudio
+   gravado com ditada pausada. Fecha o loop empírico.
+2. **Formalizar o contrato de fornecedor** (tudo pequeno, tudo Pilar 4 downstream):
+   - documentar a semântica do `null` (`quantidade: None` = 1 implícito, ≠ zero);
+   - teste de **schema da saída** (colunas exatas, nesta ordem, no CSV);
+   - fechar a lacuna: **teste direto de `cruzar_itens_com_local`** (AAA, pontos à
+     mão — o mecanismo bisect já está provado pela equivalência do trecho);
+   - bump de versão marcando o contrato estável (sugestão: `0.5.0` → `1.0.0` =
+     "prometo este schema"; o `versao_transcritor` na proveniência passa a ter peso).
+3. **Limpeza pré-GitHub** (destravada pela definição de escopo):
+   - separar **dado-privado** (GPX/voz reais) de **código-público**;
+   - decidir destino dos `diagnostico_*.py` (caminho `C:\Users\pedro\...` hardcoded)
+     — bons como registro de investigação para a vitrine, mas não podem expor dado.
 
-### Limpeza pré-GitHub (pendente)
-- **`diagnostico_segmentos.py` e `diagnostico_palavras.py`** — versionados
-  (commit `c8919ac`), com o caminho real `C:\Users\pedro\OneDrive\...` hardcodado.
-  Servem de registro da investigação (bom pra vitrine), mas entram na conversa de
-  **separar dado-privado (GPX/voz reais) de código-público** antes de abrir o repo.
-- `palavras_coleta_1.json` / `segmentos_coleta_1.json` salvos localmente
-  (gitignored por `*.json`).
-
-### Primeiro passo concreto da retomada
-1. Coletar 1–2 estirões com o protocolo novo (pausa entre itens, 1 GPX + 1 M4A
-   por bloco). Rodar o pipeline e validar que as fronteiras ficaram limpas com a
-   ditada pausada.
-2. Atacar o débito nº3 (filtro semântico).
-3. Decidir a limpeza pré-GitHub (diagnósticos + separação de dados privados).
+### FORA de escopo, por design (a "abertura para o futuro")
+Mapa de calor, previsão de lixo, séries temporais, dashboards → **responsabilidade
+do consumidor**, deriváveis do CSV/JSON. Documentados como pontos de extensão, não
+como pendência deste repo. Não construir aqui.
 
 ### Frase de retomada sugerida
-> "Estamos retomando o transcritor-gpx (handoff em anexo). Fatia 5 fechada,
-> alinhamento por item validado em campo, 11 testes verdes, árvore Git limpa.
-> Quero [coletar com o protocolo novo / atacar o débito nº3]. Mantenha o contrato:
-> eu digito tudo, modo prático (explica só o necessário), passos pequenos. Não
-> recole os anexos antigos — leia os arquivos do Projeto sob demanda."
+> "Retomando o transcritor-gpx (handoff em anexo). Projeto redefinido como
+> fornecedor de dados (CSV/JSON: dejeto, quantidade, lat, lon); análises são do
+> consumidor. Débito nº3 fechado, 14 testes verdes, árvore limpa. Quero [validar o
+> protocolo em campo / formalizar o contrato de fornecedor / limpeza pré-GitHub].
+> Mantenha o contrato: eu digito tudo, modo prático, passos pequenos. Não recole os
+> anexos antigos — leia os arquivos do Projeto sob demanda."
