@@ -259,6 +259,36 @@ def cruzar_itens_com_local(
         pares.append((item, ponto))
     return pares
 
+# Tokens de preenchimento (fala que não nomeia item): verbos de ação da
+# ditada, afirmações, dêixis. SEMENTE — calibrar com palavras_coleta_1.json.
+TOKENS_RUIDO = {
+    "vai", "pega", "pegar", "pego", "sim", "não", "nao", "aqui", "ali",
+    "aí", "ai", "ó", "isso", "esse", "essa", "é", "e", "só", "so",
+    "tá", "ta", "deixa", "esquece", "opa",
+}
+
+def filtrar_itens(itens: list[ItemColetado]) -> list[ItemColetado]:
+    """Remove itens que são ruído de fala, não coleta real (Débito nº3).
+
+    Regra conservadora: descarta um item só se TODOS os tokens do seu nome
+    estão em TOKENS_RUIDO. Item real é substantivo de conteúdo, nunca composto
+    apenas de preenchimento. Na dúvida, deixa passar (falso positivo perde
+    dado em silêncio; lixo que escapa é visível e apagável).
+
+    PURA: list[ItemColetado] -> list[ItemColetado].
+
+    Limitação consciente (Pilar 3): não pega ruído que contenha um substantivo
+    plausível ("pega esse isopor" sobrevive). Não trata repetição (decisão
+    separada). Alavanca primária é a ditada (protocolo), não este filtro.
+    """
+    limpos: list[ItemColetado] = []
+    for item in itens:
+        tokens = item.nome.lower().split()
+        if tokens and all(t in TOKENS_RUIDO for t in tokens):
+            continue  # tudo ruído → não é coleta
+        limpos.append(item)
+    return limpos
+
 def escrever_csv(caminho: Path, linhas: list[dict]) -> None:
     """Escreve as linhas granulares num CSV. Efeito colateral: toca disco."""
     colunas = ["nome", "quantidade", "latitude", "longitude"]
@@ -310,6 +340,7 @@ def main() -> None:
 
         palavras = transcrever(audio, modelo=args.model)
         itens = extrair_itens(palavras)
+        itens = filtrar_itens(itens)
 
         pontos = ler_gpx(gpx_caminho)
         pares = cruzar_itens_com_local(itens, pontos)

@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from transcritor import (
     extrair_itens,
+    filtrar_itens,
     ItemColetado,
     TrechoFala,
     PalavraFala,
@@ -126,3 +127,26 @@ def test_montar_proveniencia_campos_estaveis():
     assert meta["audio_origem"] == "teste_1.m4a"
     assert meta["gpx_origem"] == "coleta_1.gpx"
     assert "gerado_em" in meta
+
+def test_filtrar_remove_ruido_puro():
+    itens = [
+        ItemColetado("isopor", None, 1.0),
+        ItemColetado("vai pegar sim", None, 2.0),
+        ItemColetado("tampinha", 5, 3.0),
+    ]
+    assert filtrar_itens(itens) == [
+        ItemColetado("isopor", None, 1.0),
+        ItemColetado("tampinha", 5, 3.0),
+    ]
+
+
+def test_filtrar_preserva_substantivo_com_ruido():
+    # "pega esse isopor" tem um substantivo de conteúdo -> sobrevive.
+    # Este é o circuito do falso positivo: descartar isso perderia coleta
+    # em silêncio. O teste normal nunca exercita essa borda.
+    itens = [ItemColetado("pega esse isopor", None, 1.0)]
+    assert filtrar_itens(itens) == itens
+
+
+def test_filtrar_vazio():
+    assert filtrar_itens([]) == []
