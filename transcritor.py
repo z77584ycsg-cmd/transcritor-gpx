@@ -41,6 +41,21 @@ class ItemColetado:
     nome: str
     quantidade: int | None
 
+@dataclass
+class PalavraFala:
+    """Uma palavra transcrita com seu tempo próprio. É a granularidade mais
+    fina que o modelo fornece (word_timestamps=True) — a base para dar a cada
+    item ditado a sua própria coordenada."""
+    texto: str
+    inicio_segundos: float
+    fim_segundos: float
+
+@dataclass
+class ItemColetado:
+    nome: str
+    quantidade: int | None
+    inicio_segundos: float  # tempo do item = início da sua 1ª palavra
+
 def extrair_itens(texto: str) -> list[ItemColetado]:
     """Extrai itens (nome + quantidade opcional) de um trecho transcrito.
 
