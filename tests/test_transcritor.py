@@ -140,6 +140,13 @@ def test_montar_proveniencia_campos_estaveis():
     assert "gerado_em" in meta
     assert meta["schema"]["colunas"] == ["nome", "quantidade", "latitude", "longitude"]
     assert "quantidade_null" in meta["schema"]
+    assert meta["versao_faster_whisper"]  # existe e não-vazio
+    assert meta["decode"] == {
+        "vad_filter": True,
+        "condition_on_previous_text": False,
+        "word_timestamps": True,
+        "language": "pt",
+    }
 
 def test_filtrar_remove_ruido_puro():
     itens = [

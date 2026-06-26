@@ -17,6 +17,7 @@ from datetime import datetime, timedelta, timezone
 from faster_whisper import WhisperModel
 from bisect import bisect_left
 from typing import TypeVar
+from importlib.metadata import version, PackageNotFoundError
 
 @dataclass
 class PontoGPX:
@@ -258,6 +259,17 @@ def escrever_csv(caminho: Path, linhas: list[dict]) -> None:
         escritor.writeheader()
         escritor.writerows(linhas)
 
+def _versao_faster_whisper() -> str:
+    """Versão instalada da faster-whisper (Pilar 5: componente de IA não-
+    determinístico → registrar versão exata). Lê em runtime, não hardcode.
+    Degrada para 'desconhecida' se o metadado não estiver disponível, em vez
+    de derrubar a geração da saída por causa de um campo de proveniência.
+    """
+    try:
+        return version("faster-whisper")
+    except PackageNotFoundError:
+        return "desconhecida"
+
 def montar_proveniencia(audio: Path, gpx: Path, modelo: str) -> dict:
     """Metadados de COMO a saída foi gerada
 
@@ -267,9 +279,16 @@ def montar_proveniencia(audio: Path, gpx: Path, modelo: str) -> dict:
     return {
         "versao_transcritor": VERSAO,
         "modelo_whisper": modelo,
+        "versao_faster_whisper": _versao_faster_whisper(),
         "gerado_em": datetime.now(timezone.utc).isoformat(),
         "audio_origem": audio.name,
         "gpx_origem": gpx.name,
+        "decode": {
+            "vad_filter": True,
+            "condition_on_previous_text": False,
+            "word_timestamps": True,
+            "language": "pt",
+        },
         "schema": {
             "colunas": ["nome", "quantidade", "latitude", "longitude"],
             "quantidade_null": "nao foi ditado numero; 1 item implicito (NAO e zero)",
