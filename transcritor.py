@@ -172,6 +172,10 @@ def transcrever(caminho: Path, modelo: str) -> list[PalavraFala]:
     whisper = WhisperModel(modelo, device="cpu", compute_type="int8")
 
     print("Transcrevendo... (pode levar alguns minutos)")
+    # NOTA DE SINCRONIA: estes params de decode são replicados em
+    # montar_proveniencia() (bloco "decode"). Mudou aqui, muda lá — senão a
+    # proveniência mente sobre como o dado foi gerado. Débito conhecido:
+    # fonte única quando transcrever() virar resultado estruturado.
     segmentos, _info = whisper.transcribe(
         str(caminho),
         language="pt",
@@ -283,6 +287,8 @@ def montar_proveniencia(audio: Path, gpx: Path, modelo: str) -> dict:
         "gerado_em": datetime.now(timezone.utc).isoformat(),
         "audio_origem": audio.name,
         "gpx_origem": gpx.name,
+        # NOTA DE SINCRONIA: espelha os params reais usados em transcrever().
+        # Não é a fonte — é cópia manual. Ver débito na nota de transcrever().
         "decode": {
             "vad_filter": True,
             "condition_on_previous_text": False,
