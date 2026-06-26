@@ -135,6 +135,17 @@ Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
 - Último marco: **3 peças do contrato de fornecedor fechadas e commitadas**
   (commit `0574746`): teste direto de `cruzar_itens_com_local`, teste de schema
   do CSV, campo `schema` na proveniência + asserts.
+- Commits desta sessão (limpeza pré-GitHub + runner de lote):
+  - `35b75d4` — rótulos de Pilar/Débito/Fatia genericizados no `transcritor.py`
+    (mantida a frase de raciocínio, removido o ponteiro à moldura externa).
+  - `40d7ce4` — `diagnostico_*.py`: path via `sys.argv[1]` (some `C:\Users\pedro\...`)
+    + nome de saída derivado de `Path(CAMINHO).stem`.
+  - `54e2b05` — `.gitignore`: corrige encoding (mojibake do PowerShell) e amplia
+    para `*.csv` + `*.json` (cobre `coleta_*.json`/`teste_*.json` que o glob
+    estreito não pegava — eram saída do transcritor, dado de campo).
+  - `f0bdddc` — README.md (contrato em prosa para o leitor humano).
+  - `transcrever_lote.ps1` — runner de lote (commitado).
+- Árvore limpa.
   ⚠️ Nota de honestidade: esse commit saiu **gordo** (165+/98-) porque a cópia
   versionada do `transcritor.py` estava atrás do local (pré-Fatia 6) — varreu de
   uma vez `filtrar_itens` + o contrato. Rótulo ficou estreito para o conteúdo.
@@ -180,6 +191,26 @@ Causa-raiz do defeito de fronteira = ditada em rajada contínua. Ajustar a captu
 
 ---
 
+## BLOCO 1.7 — Limpeza pré-GitHub — CONCLUÍDA
+
+Auditoria de exposição peça por peça antes de qualquer push:
+- `git ls-files`: único dado privado rastreado era `coleta_1.gpx`.
+- `git log --all --full-history`: revelou `teste_1.m4a` (11s, fixture) em
+  `608ad6c`. LIÇÃO: `ls-files` mostra o índice ATUAL, não a história;
+  removido-do-tree ≠ apagado-da-história. Fixture aceita (inócua).
+- Identidade dos commits: JÁ anonimizada — autor único via Apple private relay
+  (`...@privaterelay.appleid.com`) em TODOS os commits. Sem nome real / e-mail
+  pessoal. Nada a fazer.
+- Áudio real (`coleta_1.m4a`) e JSONs derivados: nunca commitados (confirmado).
+- WikiLoc Trail ID (19682859) no `coleta_1.gpx`: ACEITO público. Raciocínio: o
+  ID é pesquisável e funciona como ponteiro de conta → bridge de identidade
+  (liga repo ↔ perfil ↔ histórico de trilhas), classe de risco distinta da rota
+  isolada. Decisão consciente; sem cirurgia de história.
+
+Resultado: nada sensível vai junto no push.
+
+---
+
 ## BLOCO 2 — Como retomar e ENCERRAR
 
 ### Contrato pedagógico
@@ -211,6 +242,8 @@ Causa-raiz do defeito de fronteira = ditada em rajada contínua. Ajustar a captu
 - ✅ **MARCO** — Escopo definido: **fornecedor de dados** (Bloco 0).
 - ✅ **CONTRATO** — 3/4 peças do contrato de fornecedor fechadas (teste por item,
   teste de schema, semântica do `null` no dado). Bump `1.0.0` retido pelo campo.
+- ✅ **Limpeza pré-GitHub** — sanitização + `.gitignore` + README (Bloco 1.7).
+- ✅ **Runner de lote** — orquestração por FORA do núcleo (`transcrever_lote.ps1`).
 
 ### Fila de encerramento (a fonte está quase pronta — esta é a lista que FECHA)
 Ordem deliberada:
@@ -227,25 +260,44 @@ Ordem deliberada:
      schema"; não se promete 1.0 de uma fonte que ainda não se viu funcionar com a
      ditada pausada nova. **Este é o nó que liga o contrato (feito) à validação de
      campo (item 1).** O bump acontece *depois* do campo confirmar — não antes.
-3. **Limpeza pré-GitHub** (destravada pela definição de escopo):
-   - separar **dado-privado** (GPX/voz reais) de **código-público**;
-   - decidir destino dos `diagnostico_*.py` (caminho `C:\Users\pedro\...` hardcoded)
-     — bons como registro de investigação para a vitrine, mas não podem expor dado;
-   - **README confirmando o contrato** — repetir a semântica do `null` e o schema
-     em prosa, para o humano que avalia antes de consumir (o dado já se autodescreve;
-     o README é o reforço legível, não a fonte da verdade).
+3. ✅ **Limpeza pré-GitHub** — CONCLUÍDA:
+   - ✅ separar dado-privado de código-público (auditoria do Bloco 1.7);
+   - ✅ `diagnostico_*.py` sanitizados (path + nome de saída);
+   - ✅ `.gitignore` (rede contra dado de campo futuro);
+   - ✅ README confirmando o contrato.
 
 ### FORA de escopo, por design (a "abertura para o futuro")
 Mapa de calor, previsão de lixo, séries temporais, dashboards → **responsabilidade
 do consumidor**, deriváveis do CSV/JSON. Documentados como pontos de extensão, não
 como pendência deste repo. Não construir aqui.
 
+**Lote NÃO é análise — é orquestração.** Rodar o fornecedor N vezes não expande
+o contrato (continua `nome, quantidade, lat, lon` por coleta). Por isso vive FORA
+do `transcritor.py` (`transcrever_lote.ps1`), não como `--batch` dentro do núcleo
+testado. Distingue-se de mapa/clustering/dashboards, que são trabalho do consumidor
+e SEGUEM fora. Recategorizado conscientemente: orquestração entra (por fora);
+análise a jusante continua fora.
+
+### Princípios / aprendizados
+- **`git ls-files` ≠ história.** Mostra o índice atual; `git log --all
+  --full-history -- <glob>` mostra o que o repo realmente carrega.
+- **`.gitignore` só barra o futuro.** Arquivo já rastreado segue versionado;
+  exige `git rm --cached`. (Não precisou aqui — gpx aceito público.)
+- **Generalização tem dois lados.** Entrada (`sys.argv`) E saída (nome derivado
+  do stem). Saída hardcoded "mente" quando a entrada generaliza.
+- **Encoding em arquivo de config.** PowerShell salvou `.gitignore` em mojibake;
+  comentário sem acento = à prova de ambiente. Caminho com espaço na linha de
+  comando exige aspas.
+- **Saída cai no diretório de execução.** `transcritor.py` grava `<stem>.csv/.json`
+  sem diretório → na raiz onde se roda, não ao lado do áudio. Ponto de decisão
+  futuro (saída ao lado do áudio? pasta `saidas/`?). O `.gitignore` já barra esses
+  na raiz.
+
 ### Frase de retomada sugerida
-> "Retomando o transcritor-gpx (handoff em anexo). Projeto redefinido como
-> fornecedor de dados (CSV/JSON: dejeto, quantidade, lat, lon); análises são do
-> consumidor. Contrato de fornecedor com 3/4 peças fechadas (teste por item,
-> teste de schema, semântica do `null` no dado); bump `1.0.0` retido até validação
-> de campo. 16 testes verdes, árvore limpa. Quero [validar o protocolo em campo /
-> bump de versão após o campo / limpeza pré-GitHub]. Mantenha o contrato: eu digito
-> tudo, modo prático, passos pequenos. Não recole os anexos antigos — leia os
-> arquivos do Projeto sob demanda."
+> "Retomando o transcritor-gpx. Limpeza pré-GitHub CONCLUÍDA (auditoria de
+> exposição, sanitização, `.gitignore`, README) e runner de lote por fora do
+> núcleo (`transcrever_lote.ps1`, pular-e-reportar). 16 testes verdes, árvore
+> limpa, push ainda NÃO feito (decisão separada). Bump `1.0.0` segue retido até
+> validação de campo do protocolo de captura — o gate de pé. Próximo: [validação
+> de campo / decidir push / diretório de saída do lote]. Mantenha o contrato: eu
+> digito tudo, modo prático, passos pequenos. Não recole os anexos antigos."
