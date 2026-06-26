@@ -127,6 +127,13 @@ não heurística no parser.
 16 testes cobrindo a lógica pura — parsing dos itens, cruzamento com coordenada,
 schema da saída — executando em segundos:
 
+## Histórico de decisões
+
+O raciocínio de engenharia e o histórico de decisões deste projeto estão em
+[`docs/PROGRESSO.md`](docs/PROGRESSO.md) — diário de desenvolvimento, não
+documentação de uso. Quem só quer rodar a ferramenta não precisa dele; quem
+quer entender *por que* cada parte é como é vai encontrar ali o caminho completo.
+
 ```
 pytest -q
 ```
