@@ -57,7 +57,7 @@ def extrair_itens(palavras: list[PalavraFala]) -> list[ItemColetado]:
     Delimitador de item: palavra terminando em ',' ou '.'. O tempo do item é
     o início da sua 1ª palavra. Item final sem pontuação é fechado no flush.
 
-    Limitações conscientes (Pilar 3): não filtra ruído/repetição; não corrige
+    Limitações conscientes: não filtra ruído/repetição; não corrige
     transcrição; não trata número por extenso; número solto vira item de nome
     vazio (raro — o fluxo contínuo de palavras costuma colá-lo ao nome anterior).
     """
@@ -100,8 +100,7 @@ def montar_linhas_csv(
 ) -> list[dict]:
     """Transforma pares (item, ponto) em linhas de CSV — uma por item.
 
-    Pura. Cada item já vem com sua própria coordenada (granularidade fina,
-    Pilar 3): o laço por trecho saiu daqui e virou cruzamento por item no main.
+    Pura. Cada item já vem com sua própria coordenada (granularidade fina): o laço por trecho saiu daqui e virou cruzamento por item no main.
     """
     linhas: list[dict] = []
     for item, ponto in pares:
@@ -113,7 +112,7 @@ def montar_linhas_csv(
         })
     return linhas
 
-class ErroDoUsuario(Exception): #um carro é um veículo, um cachorro é um animal, ErroDoUsuario é uma Exception. x=y
+class ErroDoUsuario(Exception):
     """Erro previsível, com mensagem clara para a pessoa que usa o programa.
     Diferente de um erro inesperado (bug): esta é uma condição que sabíamos
     que podia acontecer, como um arquivo que não existe.
@@ -189,7 +188,7 @@ def cruzar_fala_com_local(
 
     Complexidade O(n×m): para cada trecho varre todos os pontos. Aceitável
     para o volume real (dezenas a milhares de trechos × centenas de pontos
-    numa caminhada). Não otimizado de propósito (Pilar 2).
+    numa caminhada). Não otimizado de propósito.
     """
     t0 = pontos[0].time  # horário do 1º ponto = instante zero do áudio
 
@@ -211,7 +210,7 @@ def cruzar_fala_com_local_rapido(
 
     Pressupõe `pontos` ordenado por tempo (o ler_gpx já entrega assim).
     Mantida ao lado da versão ingênua de propósito: a ingênua é o oráculo
-    do teste de equivalência (Pilar 2 + Pilar 4).
+    do teste de equivalência.
     """
     t0 = pontos[0].time
     tempos = [p.time for p in pontos]
@@ -260,7 +259,7 @@ def cruzar_itens_com_local(
     return pares
 
 # Tokens de preenchimento (fala que não nomeia item): verbos de ação da
-# ditada, afirmações, dêixis. SEMENTE — calibrar com palavras_coleta_1.json.
+# ditada, afirmações, dêixis. Lista semente, a calibrar com dados de campo.
 TOKENS_RUIDO = {
     "vai", "pega", "pegar", "pego", "sim", "não", "nao", "aqui", "ali",
     "aí", "ai", "ó", "isso", "esse", "essa", "é", "e", "só", "so",
@@ -268,7 +267,7 @@ TOKENS_RUIDO = {
 }
 
 def filtrar_itens(itens: list[ItemColetado]) -> list[ItemColetado]:
-    """Remove itens que são ruído de fala, não coleta real (Débito nº3).
+    """Remove itens que são ruído de fala, não coleta real.
 
     Regra conservadora: descarta um item só se TODOS os tokens do seu nome
     estão em TOKENS_RUIDO. Item real é substantivo de conteúdo, nunca composto
@@ -277,7 +276,7 @@ def filtrar_itens(itens: list[ItemColetado]) -> list[ItemColetado]:
 
     PURA: list[ItemColetado] -> list[ItemColetado].
 
-    Limitação consciente (Pilar 3): não pega ruído que contenha um substantivo
+    Limitação consciente: não pega ruído que contenha um substantivo
     plausível ("pega esse isopor" sobrevive). Não trata repetição (decisão
     separada). Alavanca primária é a ditada (protocolo), não este filtro.
     """
@@ -316,7 +315,7 @@ def montar_proveniencia(audio: Path, gpx: Path, modelo: str) -> dict:
     }
 
 def escrever_json(caminho: Path, proveniencia: dict, linhas: list[dict]) -> None:
-    """Escreve um JSON autossuficiente: COMO foi gerado + os dados (Pilar 5)."""
+    """Escreve um JSON autossuficiente: COMO foi gerado + os dados."""
     payload = {"proveniencia": proveniencia, "itens": linhas}
     with caminho.open("w", encoding="utf-8") as arquivo:
         json.dump(payload, arquivo, ensure_ascii=False, indent=2)

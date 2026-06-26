@@ -74,7 +74,7 @@ Dois objetivos, nesta ordem:
 `main` executa, em ordem:
 `validar_audio` → checa GPX → `transcrever` (palavras) → `extrair_itens` →
 **`filtrar_itens`** → `ler_gpx` → `cruzar_itens_com_local` → `montar_linhas_csv` →
-`escrever_csv` + `escrever_json` (com proveniência).
+`escrever_csv` + `escrever_json` (proveniência + schema do contrato).
 
 Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
 `<nome_audio>.json` (proveniência + itens).
@@ -103,26 +103,43 @@ Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
   ingênua é o oráculo do teste da rápida (Pilar 2 + 4).
 - **`cruzar_itens_com_local(itens, pontos)`** — bisect, O(n log m), **por item**.
   Caminho de produção. Cada item carrega seu `inicio_segundos`, então ganha sua
-  própria coordenada. ⚠️ **Sem teste direto hoje** (coberta só indiretamente pela
-  equivalência do trecho) — lacuna de Pilar 4 a fechar no contrato (ver Bloco 2).
+  própria coordenada. ✅ **Teste direto fechado** (AAA, pontos à mão, item entre
+  dois pontos para exercitar o desempate `bisect_left`) — não é redundante com a
+  equivalência do trecho: guarda um circuito que nenhum outro teste toca (a função
+  é cópia separada da lógica, em `ItemColetado` em vez de `TrechoFala`).
 - **`montar_linhas_csv(pares)`** — PURA, uma linha por item.
-- **`escrever_csv`**, **`montar_proveniencia`** (PURA, só lê o relógio),
+- **`escrever_csv`**, **`montar_proveniencia`** (PURA, só lê o relógio; agora
+  carrega o bloco `schema` = colunas do contrato + semântica do `null`),
   **`escrever_json`** — saída + proveniência (Pilar 5).
 - `ErroDoUsuario`, `validar_audio` — fail fast com mensagem acionável (Pilar v1).
 
-### Testes (14, todos verdes)
+### Testes (16, todos verdes)
 - `extrair_itens`: normal, sem_numero, separa_por_ponto, ultimo_sem_pontuacao,
   vazio, corta_sem_pontuacao (teto), descarta_numero_orfao.
-- `filtrar_itens` (NOVO): remove_ruido_puro, preserva_substantivo_com_ruido
+- `filtrar_itens`: remove_ruido_puro, preserva_substantivo_com_ruido
   (circuito do falso positivo), vazio.
-- `cruzar`: acha_ponto_mais_proximo, rapido_equivale_ao_ingenuo (equivalência).
+- `cruzar`: acha_ponto_mais_proximo (trecho), rapido_equivale_ao_ingenuo
+  (equivalência), **cruzar_itens_acha_ponto_mais_proximo** (NOVO — teste direto
+  por item, fecha o ⚠️ antigo).
+- **`csv_tem_schema_estavel`** (NOVO) — escreve em `tmp_path`, relê com
+  `utf-8-sig`, afirma cabeçalho `== [nome, quantidade, latitude, longitude]`.
+  Trava a ordem das colunas no ponto onde ela é fixada (`escrever_csv`), não na
+  função pura — é o arquivo que o consumidor abre que vira contrato.
 - `montar_linhas_csv_granular_e_preserva_none`.
-- `montar_proveniencia_campos_estaveis`.
+- `montar_proveniencia_campos_estaveis` (estendido) — agora também afirma
+  `schema["colunas"] == [...]` (`==`, ordem é contrato) e `"quantidade_null" in
+  schema` (`in`, existência da regra, não sua redação).
 
 ### Estado do Git
-- Branch `master`, árvore limpa.
-- Último marco: **Débito nº3 fechado e commitado** (`filtrar_itens` + 3 testes,
-  ligado no `main`).
+- Branch `master`, árvore limpa após o commit.
+- Último marco: **3 peças do contrato de fornecedor fechadas e commitadas**
+  (commit `0574746`): teste direto de `cruzar_itens_com_local`, teste de schema
+  do CSV, campo `schema` na proveniência + asserts.
+  ⚠️ Nota de honestidade: esse commit saiu **gordo** (165+/98-) porque a cópia
+  versionada do `transcritor.py` estava atrás do local (pré-Fatia 6) — varreu de
+  uma vez `filtrar_itens` + o contrato. Rótulo ficou estreito para o conteúdo.
+  Aprendizado p/ frente: ler o tamanho do diff (`git diff --stat`) **antes** do
+  commit, não só `git status` — número grande = ou divide, ou ajusta o rótulo.
 - Commit anterior relevante: `c8919ac` (granularidade ditado×coordenada +
   os dois `diagnostico_*.py`).
 
@@ -192,22 +209,31 @@ Causa-raiz do defeito de fronteira = ditada em rajada contínua. Ajustar a captu
 - ✅ **Fatia 5** — Alinhamento por palavra. Débitos nº1 e nº2 pagos.
 - ✅ **Fatia 6** — Filtro de lixo semântico (`filtrar_itens`). Débito nº3 pago.
 - ✅ **MARCO** — Escopo definido: **fornecedor de dados** (Bloco 0).
+- ✅ **CONTRATO** — 3/4 peças do contrato de fornecedor fechadas (teste por item,
+  teste de schema, semântica do `null` no dado). Bump `1.0.0` retido pelo campo.
 
 ### Fila de encerramento (a fonte está quase pronta — esta é a lista que FECHA)
 Ordem deliberada:
 1. **Validação de campo** do protocolo de captura (Bloco 1.6) — precisa do áudio
    gravado com ditada pausada. Fecha o loop empírico.
-2. **Formalizar o contrato de fornecedor** (tudo pequeno, tudo Pilar 4 downstream):
-   - documentar a semântica do `null` (`quantidade: None` = 1 implícito, ≠ zero);
-   - teste de **schema da saída** (colunas exatas, nesta ordem, no CSV);
-   - fechar a lacuna: **teste direto de `cruzar_itens_com_local`** (AAA, pontos à
-     mão — o mecanismo bisect já está provado pela equivalência do trecho);
-   - bump de versão marcando o contrato estável (sugestão: `0.5.0` → `1.0.0` =
-     "prometo este schema"; o `versao_transcritor` na proveniência passa a ter peso).
+2. **Formalizar o contrato de fornecedor** — **3/4 peças FEITAS** (commit `0574746`):
+   - ✅ semântica do `null` documentada **no próprio dado** (`schema.quantidade_null`
+     na proveniência) — viaja junto com a saída, à prova de deriva. `quantidade: None`
+     = 1 implícito, ≠ zero.
+   - ✅ teste de **schema da saída** (`csv_tem_schema_estavel` — colunas exatas,
+     nesta ordem, no arquivo real).
+   - ✅ **teste direto de `cruzar_itens_com_local`** (AAA, pontos à mão) — ⚠️ fechado.
+   - ⏸️ **bump de versão RETIDO de propósito.** `0.5.0` → `1.0.0` = "prometo este
+     schema"; não se promete 1.0 de uma fonte que ainda não se viu funcionar com a
+     ditada pausada nova. **Este é o nó que liga o contrato (feito) à validação de
+     campo (item 1).** O bump acontece *depois* do campo confirmar — não antes.
 3. **Limpeza pré-GitHub** (destravada pela definição de escopo):
    - separar **dado-privado** (GPX/voz reais) de **código-público**;
    - decidir destino dos `diagnostico_*.py` (caminho `C:\Users\pedro\...` hardcoded)
-     — bons como registro de investigação para a vitrine, mas não podem expor dado.
+     — bons como registro de investigação para a vitrine, mas não podem expor dado;
+   - **README confirmando o contrato** — repetir a semântica do `null` e o schema
+     em prosa, para o humano que avalia antes de consumir (o dado já se autodescreve;
+     o README é o reforço legível, não a fonte da verdade).
 
 ### FORA de escopo, por design (a "abertura para o futuro")
 Mapa de calor, previsão de lixo, séries temporais, dashboards → **responsabilidade
@@ -217,7 +243,9 @@ como pendência deste repo. Não construir aqui.
 ### Frase de retomada sugerida
 > "Retomando o transcritor-gpx (handoff em anexo). Projeto redefinido como
 > fornecedor de dados (CSV/JSON: dejeto, quantidade, lat, lon); análises são do
-> consumidor. Débito nº3 fechado, 14 testes verdes, árvore limpa. Quero [validar o
-> protocolo em campo / formalizar o contrato de fornecedor / limpeza pré-GitHub].
-> Mantenha o contrato: eu digito tudo, modo prático, passos pequenos. Não recole os
-> anexos antigos — leia os arquivos do Projeto sob demanda."
+> consumidor. Contrato de fornecedor com 3/4 peças fechadas (teste por item,
+> teste de schema, semântica do `null` no dado); bump `1.0.0` retido até validação
+> de campo. 16 testes verdes, árvore limpa. Quero [validar o protocolo em campo /
+> bump de versão após o campo / limpeza pré-GitHub]. Mantenha o contrato: eu digito
+> tudo, modo prático, passos pequenos. Não recole os anexos antigos — leia os
+> arquivos do Projeto sob demanda."
