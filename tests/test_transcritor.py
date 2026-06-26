@@ -10,12 +10,9 @@ from transcritor import (
     filtrar_itens,
     escrever_csv,
     ItemColetado,
-    TrechoFala,
     PalavraFala,
     PontoGPX,
-    cruzar_fala_com_local,
-    cruzar_fala_com_local_rapido,
-    cruzar_itens_com_local,
+    cruzar_no_tempo,
     montar_linhas_csv,
     montar_proveniencia,
     VERSAO,
@@ -80,49 +77,42 @@ def test_extrair_itens_descarta_numero_orfao():
     itens = extrair_itens(_palavras(("canudo,", 1.0), ("2,", 1.3)))
     assert itens == [ItemColetado("canudo", None, 1.0)]  # o "2" órfão some
 
-def test_cruzar_acha_ponto_mais_proximo_no_tempo():
-    t0 = datetime(2026, 6, 21, 13, 0, 0)
+def _cruzar_ingenuo(faladores, pontos):
+    """Oráculo O(n×m): para cada objeto varre todos os pontos. Lento mas
+    obviamente correto — referência contra a qual a versão rápida é validada."""
+    t0 = pontos[0].time
+    pares = []
+    for obj in faladores:
+        horario = t0 + timedelta(seconds=obj.inicio_segundos)
+        ponto = min(pontos, key=lambda p: abs((p.time - horario).total_seconds()))
+        pares.append((obj, ponto))
+    return pares
 
+def test_cruzar_no_tempo_acha_ponto_mais_proximo():
+    t0 = datetime(2026, 6, 21, 13, 0, 0)
     ponto_0s = PontoGPX(time=t0, lat=-27.0, lon=-48.0, ele=None)
     ponto_10s = PontoGPX(time=t0 + timedelta(seconds=10), lat=-27.1, lon=-48.1, ele=None)
     ponto_20s = PontoGPX(time=t0 + timedelta(seconds=20), lat=-27.2, lon=-48.2, ele=None)
-
     pontos = [ponto_0s, ponto_10s, ponto_20s]
-    
-    fala = TrechoFala(texto="tampinha", inicio_segundos=11.0, fim_segundos=12.0)
 
-    pares = cruzar_fala_com_local([fala], pontos)
+    item = ItemColetado(nome="tampinha", quantidade=None, inicio_segundos=11.0)
+    pares = cruzar_no_tempo([item], pontos)
 
-    assert pares == [(fala, ponto_10s)]
+    assert pares == [(item, ponto_10s)]  # 11s desempata pro ponto de 10s
 
-def test_cruzar_rapido_equivale_ao_ingenuo():
+
+def test_cruzar_no_tempo_equivale_ao_ingenuo():
     t0 = datetime(2026, 6, 21, 13, 0, 0)
-
     pontos = [
         PontoGPX(time=t0 + timedelta(seconds=s), lat=-27.0, lon=-48.0, ele=None)
         for s in range(0, 600, 20)
     ]
-    trechos = [
-        TrechoFala(texto=f"item {s}", inicio_segundos=float(s), fim_segundos=float(s + 1))
+    itens = [
+        ItemColetado(nome=f"item {s}", quantidade=None, inicio_segundos=float(s))
         for s in (5, 11, 19, 200, 533, 599)
     ]
 
-    assert cruzar_fala_com_local(trechos, pontos) == cruzar_fala_com_local_rapido(trechos, pontos)
-
-def test_cruzar_itens_acha_ponto_mais_proximo():
-    t0 = datetime(2026, 6, 21, 13, 0, 0)
-
-    ponto_0s = PontoGPX(time=t0, lat=-27.0, lon=-48.0, ele=None)
-    ponto_10s = PontoGPX(time=t0 + timedelta(seconds=10), lat=-27.1, lon=-48.1, ele=None)
-    ponto_20s = PontoGPX(time=t0 + timedelta(seconds=20), lat=-27.2, lon=-48.2, ele=None)
-
-    pontos = [ponto_0s, ponto_10s, ponto_20s]
-
-    item = ItemColetado(nome="tampinha", quantidade=None, inicio_segundos=11.0)
-
-    pares = cruzar_itens_com_local([item], pontos)
-
-    assert pares == [(item, ponto_10s)]
+    assert cruzar_no_tempo(itens, pontos) == _cruzar_ingenuo(itens, pontos)
 
 def test_montar_linhas_csv_granular_e_preserva_none():
     ponto = PontoGPX(time=datetime(2026, 6, 21, 13, 0, 0), lat=-27.5, lon=-48.4, ele=None)

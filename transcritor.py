@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from faster_whisper import WhisperModel
 from bisect import bisect_left
+from typing import TypeVar
 
 @dataclass
 class PontoGPX:
@@ -24,17 +25,6 @@ class PontoGPX:
     lat: float
     lon: float
     ele: float | None  # altitude é opcional, nem todo GPX tem
-
-@dataclass
-class TrechoFala:
-    """Um trecho de fala transcrito: o texto e quando ele começa/termina.
-
-    O tempo (em segundos desde o início do áudio) é o que permite cruzar cada trecho
-    com o ponto GPX mais próximo no tempo.
-    """
-    texto: str
-    inicio_segundos: float
-    fim_segundos: float
 
 @dataclass
 class PalavraFala:
@@ -50,6 +40,8 @@ class ItemColetado:
     nome: str
     quantidade: int | None
     inicio_segundos: float  # tempo do item = início da sua 1ª palavra
+
+T = TypeVar("T")
 
 def extrair_itens(palavras: list[PalavraFala]) -> list[ItemColetado]:
     """Agrupa palavras em itens (nome + quantidade opcional + tempo).
@@ -197,75 +189,25 @@ def transcrever(caminho: Path, modelo: str) -> list[PalavraFala]:
             ))
     return palavras
 
-def cruzar_fala_com_local(
-    trechos: list[TrechoFala],
+def cruzar_no_tempo(
+    faladores: list[T],
     pontos: list[PontoGPX],
-) -> list[tuple[TrechoFala, PontoGPX]]:
-    """Associa cada trecho de fala ao ponto GPX mais próximo no tempo.
+) -> list[tuple[T, PontoGPX]]:
+    """Associa cada objeto ao ponto GPX mais próximo no tempo (O(n log m)).
 
-    Função PURA: recebe as duas listas e devolve os pares, sem tocar disco
-    nem rede. Por isso é testável — e será testada.
+    Agnóstica de tipo: serve a qualquer objeto com `.inicio_segundos`
+    (ItemColetado hoje; qualquer objeto com .inicio_segundos no passado). Era a duplicação que o
+    anti-padrão dos dois relógios apontava — três cópias da mesma busca,
+    diferindo só no tipo. Agora é uma.
 
-    Complexidade O(n×m): para cada trecho varre todos os pontos. Aceitável
-    para o volume real (dezenas a milhares de trechos × centenas de pontos
-    numa caminhada). Não otimizado de propósito.
-    """
-    t0 = pontos[0].time  # horário do 1º ponto = instante zero do áudio
-
-    pares: list[tuple[TrechoFala, PontoGPX]] = []
-    for trecho in trechos:
-        horario_fala = t0 + timedelta(seconds=trecho.inicio_segundos)
-        ponto_mais_proximo = min(
-            pontos,
-            key=lambda p: abs((p.time - horario_fala).total_seconds()),
-        )
-        pares.append((trecho, ponto_mais_proximo))
-    return pares
-
-def cruzar_fala_com_local_rapido(
-    trechos: list[TrechoFala],
-    pontos: list[PontoGPX],
-) -> list[tuple[TrechoFala, PontoGPX]]:
-    """Igual a cruzar_fala_com_local, mas O(n log m) via busca binária.
-
-    Pressupõe `pontos` ordenado por tempo (o ler_gpx já entrega assim).
-    Mantida ao lado da versão ingênua de propósito: a ingênua é o oráculo
-    do teste de equivalência.
+    Pressupõe `pontos` ordenado por tempo — invariante garantida por
+    ordenar_e_validar_pontos no ler_gpx.
     """
     t0 = pontos[0].time
     tempos = [p.time for p in pontos]
-    pares: list[tuple[TrechoFala, PontoGPX]] = []
-    for trecho in trechos:
-        horario_fala = t0 + timedelta(seconds=trecho.inicio_segundos)
-        i = bisect_left(tempos, horario_fala)
-
-        candidatos = []
-        if i > 0:
-            candidatos.append(pontos[i - 1])
-        if i < len(pontos):
-            candidatos.append(pontos[i])
-
-        ponto_mais_proximo = min(
-            candidatos,
-            key=lambda p: abs((p.time - horario_fala).total_seconds()),
-        )
-        pares.append((trecho, ponto_mais_proximo))
-    return pares
-
-def cruzar_itens_com_local(
-    itens: list[ItemColetado],
-    pontos: list[PontoGPX],
-) -> list[tuple[ItemColetado, PontoGPX]]:
-    """Associa cada ITEM ao ponto GPX mais próximo no tempo (O(n log m)).
-
-    Mesma mecânica da busca binária por trecho, mas no grão do item: cada
-    item carrega seu inicio_segundos, então ganha sua própria coordenada.
-    """
-    t0 = pontos[0].time
-    tempos = [p.time for p in pontos]
-    pares: list[tuple[ItemColetado, PontoGPX]] = []
-    for item in itens:
-        horario = t0 + timedelta(seconds=item.inicio_segundos)
+    pares: list[tuple[T, PontoGPX]] = []
+    for obj in faladores:
+        horario = t0 + timedelta(seconds=obj.inicio_segundos)
         i = bisect_left(tempos, horario)
 
         candidatos = []
@@ -275,7 +217,7 @@ def cruzar_itens_com_local(
             candidatos.append(pontos[i])
 
         ponto = min(candidatos, key=lambda p: abs((p.time - horario).total_seconds()))
-        pares.append((item, ponto))
+        pares.append((obj, ponto))
     return pares
 
 # Tokens de preenchimento (fala que não nomeia item): verbos de ação da
@@ -366,7 +308,7 @@ def main() -> None:
         itens = filtrar_itens(itens)
 
         pontos = ler_gpx(gpx_caminho)
-        pares = cruzar_itens_com_local(itens, pontos)
+        pares = cruzar_no_tempo(itens, pontos)
 
         linhas = montar_linhas_csv(pares)
         proveniencia = montar_proveniencia(audio, gpx_caminho, args.model)

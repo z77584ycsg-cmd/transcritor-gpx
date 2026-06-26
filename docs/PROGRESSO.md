@@ -73,14 +73,14 @@ Dois objetivos, nesta ordem:
 ### Pipeline atual (`transcritor.py`, VERSAO = "0.5.0")
 `main` executa, em ordem:
 `validar_audio` → checa GPX → `transcrever` (palavras) → `extrair_itens` →
-**`filtrar_itens`** → `ler_gpx` → `cruzar_itens_com_local` → `montar_linhas_csv` →
+**`filtrar_itens`** → `ler_gpx` → `cruzar_no_tempo` → `montar_linhas_csv` →
 `escrever_csv` + `escrever_json` (proveniência + schema do contrato).
 
 Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
 `<nome_audio>.json` (proveniência + itens).
 
 ### Inventário de funções
-- **Dataclasses:** `PontoGPX(time, lat, lon, ele)`, `TrechoFala`,
+- **Dataclasses:** `PontoGPX(time, lat, lon, ele)`,
   `PalavraFala(texto, inicio_segundos, fim_segundos)`,
   `ItemColetado(nome, quantidade, inicio_segundos)`.
 - **`extrair_itens(palavras)`** — PURA. Parser por palavra: acumula num buffer até
@@ -98,15 +98,6 @@ Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
   `vad_filter=True`, `condition_on_previous_text=False`. Devolve `list[PalavraFala]`.
 - **`ler_gpx(caminho)`** — efeito colateral (lê disco). Entrega pontos ordenados
   por tempo.
-- **`cruzar_fala_com_local`** (ingênua, O(n×m)) + **`cruzar_fala_com_local_rapido`**
-  (bisect, O(n log m), por trecho) — mantidas como **par de equivalência**: a
-  ingênua é o oráculo do teste da rápida (Pilar 2 + 4).
-- **`cruzar_itens_com_local(itens, pontos)`** — bisect, O(n log m), **por item**.
-  Caminho de produção. Cada item carrega seu `inicio_segundos`, então ganha sua
-  própria coordenada. ✅ **Teste direto fechado** (AAA, pontos à mão, item entre
-  dois pontos para exercitar o desempate `bisect_left`) — não é redundante com a
-  equivalência do trecho: guarda um circuito que nenhum outro teste toca (a função
-  é cópia separada da lógica, em `ItemColetado` em vez de `TrechoFala`).
 - **`montar_linhas_csv(pares)`** — PURA, uma linha por item.
 - **`escrever_csv`**, **`montar_proveniencia`** (PURA, só lê o relógio; agora
   carrega o bloco `schema` = colunas do contrato + semântica do `null`),
@@ -119,8 +110,7 @@ Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
 - `filtrar_itens`: remove_ruido_puro, preserva_substantivo_com_ruido
   (circuito do falso positivo), vazio.
 - `cruzar`: acha_ponto_mais_proximo (trecho), rapido_equivale_ao_ingenuo
-  (equivalência), **cruzar_itens_acha_ponto_mais_proximo** (NOVO — teste direto
-  por item, fecha o ⚠️ antigo).
+  (equivalência), **test_cruzar_no_tempo_***.
 - **`csv_tem_schema_estavel`** (NOVO) — escreve em `tmp_path`, relê com
   `utf-8-sig`, afirma cabeçalho `== [nome, quantidade, latitude, longitude]`.
   Trava a ordem das colunas no ponto onde ela é fixada (`escrever_csv`), não na
