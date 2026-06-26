@@ -1,6 +1,7 @@
 """Testes das funções puras do transcritor."""
 
 import csv
+import pytest
 from pathlib import Path
 from datetime import datetime, timedelta
 
@@ -18,6 +19,8 @@ from transcritor import (
     montar_linhas_csv,
     montar_proveniencia,
     VERSAO,
+    ordenar_e_validar_pontos,
+    ErroDoUsuario,
 )
 
 def _palavras(*pares):
@@ -183,3 +186,31 @@ def test_csv_tem_schema_estavel(tmp_path):
         cabecalho = next(csv.reader(f))
 
     assert cabecalho == ["nome", "quantidade", "latitude", "longitude"]
+
+def test_ordenar_e_validar_pontos_ordena():
+    t0 = datetime(2026, 6, 21, 13, 0, 0)
+    fora_de_ordem = [
+        PontoGPX(time=t0 + timedelta(seconds=20), lat=-27.2, lon=-48.2, ele=None),
+        PontoGPX(time=t0, lat=-27.0, lon=-48.0, ele=None),
+        PontoGPX(time=t0 + timedelta(seconds=10), lat=-27.1, lon=-48.1, ele=None),
+    ]
+    ordenados = ordenar_e_validar_pontos(fora_de_ordem)
+    assert [p.time for p in ordenados] == [
+        t0, t0 + timedelta(seconds=10), t0 + timedelta(seconds=20),
+    ]
+
+
+def test_ordenar_e_validar_pontos_descarta_sem_tempo():
+    t0 = datetime(2026, 6, 21, 13, 0, 0)
+    pontos = [
+        PontoGPX(time=None, lat=-27.0, lon=-48.0, ele=None),
+        PontoGPX(time=t0, lat=-27.1, lon=-48.1, ele=None),
+    ]
+    assert ordenar_e_validar_pontos(pontos) == [
+        PontoGPX(time=t0, lat=-27.1, lon=-48.1, ele=None)
+    ]
+
+
+def test_ordenar_e_validar_pontos_vazio_levanta():
+    with pytest.raises(ErroDoUsuario):
+        ordenar_e_validar_pontos([PontoGPX(time=None, lat=-27.0, lon=-48.0, ele=None)])

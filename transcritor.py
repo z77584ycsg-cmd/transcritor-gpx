@@ -124,7 +124,27 @@ def validar_audio(caminho: Path) -> None:
         raise ErroDoUsuario(f"Arquivo de áudio não encontrado: \n {caminho}\n"
                             "Verifique o caminho ou passe outro com --audio."
                             )
-    
+
+def ordenar_e_validar_pontos(pontos: list[PontoGPX]) -> list[PontoGPX]:
+    """Descarta pontos sem timestamp e ordena o resto por tempo.
+
+    PURA. Garante a invariante de que o cruzamento depende: pontos sem `time`
+    quebrariam o sort/bisect e o t0; sem nenhum ponto datado não há âncora
+    temporal. Cobre dois buracos no mesmo cheque: GPX sem trkpt e GPX sem
+    timestamp — ambos viram lista vazia depois do filtro.
+
+    Limitação consciente: assume timezone consistente entre os pontos.
+    Misturar naive/aware levantaria TypeError no sort — fora deste passo.
+    """
+    com_tempo = [p for p in pontos if p.time is not None]
+    if not com_tempo:
+        raise ErroDoUsuario(
+            "GPX sem pontos com timestamp utilizável.\n"
+            "O cruzamento no tempo precisa de pelo menos um ponto datado."
+        )
+    return sorted(com_tempo, key=lambda p: p.time)
+
+
 def ler_gpx(caminho: Path) -> list[PontoGPX]:
     """Lê um arquivo GPX e devolve a lista de pontos de localização.
 
@@ -146,7 +166,7 @@ def ler_gpx(caminho: Path) -> list[PontoGPX]:
                     lon=p.longitude,
                     ele=p.elevation,
                 ))
-    return pontos
+        return ordenar_e_validar_pontos(pontos)
 
 def transcrever(caminho: Path, modelo: str) -> list[PalavraFala]:
     """Transcreve um áudio e devolve a lista de PALAVRAS com tempo próprio.

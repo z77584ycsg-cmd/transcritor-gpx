@@ -292,12 +292,3 @@ análise a jusante continua fora.
   sem diretório → na raiz onde se roda, não ao lado do áudio. Ponto de decisão
   futuro (saída ao lado do áudio? pasta `saidas/`?). O `.gitignore` já barra esses
   na raiz.
-
-### Frase de retomada sugerida
-> "Retomando o transcritor-gpx. Limpeza pré-GitHub CONCLUÍDA (auditoria de
-> exposição, sanitização, `.gitignore`, README) e runner de lote por fora do
-> núcleo (`transcrever_lote.ps1`, pular-e-reportar). 16 testes verdes, árvore
-> limpa, push ainda NÃO feito (decisão separada). Bump `1.0.0` segue retido até
-> validação de campo do protocolo de captura — o gate de pé. Próximo: [validação
-> de campo / decidir push / diretório de saída do lote]. Mantenha o contrato: eu
-> digito tudo, modo prático, passos pequenos. Não recole os anexos antigos."
