@@ -1,8 +1,11 @@
 # diagnostico_palavras.py — descartável; tempo de cada PALAVRA na janela do ground truth
+import sys
 import json
 from faster_whisper import WhisperModel
+from pathlib import Path
 
-CAMINHO = r"C:\Users\pedro\OneDrive\Documents\extrair_audio\Coleta\coleta_1.m4a"
+CAMINHO = sys.argv[1]  # uso: python diagnostico_palavras.py <caminho_do_audio>
+nome_saida = f"palavras_{Path(CAMINHO).stem}.json"
 
 modelo = WhisperModel("medium", device="cpu", compute_type="int8")
 segmentos, _ = modelo.transcribe(
@@ -18,7 +21,7 @@ for seg in segmentos:
                          "fim": round(w.end, 1),
                          "palavra": w.word})
 
-with open("palavras_coleta_1.json", "w", encoding="utf-8") as f:
+with open(nome_saida, "w", encoding="utf-8") as f:
     json.dump(palavras, f, ensure_ascii=False, indent=2)
 
 print(f"{len(palavras)} palavras salvas.")

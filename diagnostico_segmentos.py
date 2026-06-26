@@ -1,8 +1,11 @@
 # diagnostico_segmentos.py — descartável; enxerga os tempos crus dos trechos
+import sys
 import json
 from transcritor import transcrever
+from pathlib import Path
 
-CAMINHO = r"C:\Users\pedro\OneDrive\Documents\extrair_audio\Coleta\coleta_1.m4a"
+CAMINHO = sys.argv[1]  # uso: python diagnostico_segmentos.py <caminho_do_audio>
+nome_saida = f"segmentos_{Path(CAMINHO).stem}.json"
 
 trechos = transcrever(CAMINHO, "medium")  # lento (minutos); roda UMA vez
 
@@ -11,12 +14,12 @@ dump = [
     for i, t in enumerate(trechos)
 ]
 
-with open("segmentos_coleta_1.json", "w", encoding="utf-8") as f:
+with open(nome_saida, "w", encoding="utf-8") as f:
     json.dump(dump, f, ensure_ascii=False, indent=2)
 
 # ground truth: isqueiro 1:01:45=3705s ... tampinha 1:02:14=3734s
 JANELA = (3690, 3760)
-print(f"\n{len(trechos)} trechos salvos em segmentos_coleta_1.json")
+print(f"\n{len(trechos)} trechos salvos em {nome_saida}")
 print("--- trechos na janela do ground truth ---")
 for d in dump:
     if JANELA[0] <= d["inicio"] <= JANELA[1]:
