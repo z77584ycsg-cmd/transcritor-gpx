@@ -1,6 +1,18 @@
-.venv/
-__pycache__/
-*.pyc
-saidas/
+# Saidas derivadas de dado de campo (privado) - nunca versionar.
+# Transcritor gera <stem>.csv e <stem>.json; diagnosticos geram *_<stem>.json.
 *.csv
 *.json
+
+# Audio e GPX reais de coleta (dado privado bruto).
+# Excecao: coleta_1.gpx ja rastreado e aceito publico (ja esta no git).
+*.m4a
+*.wav
+*.gpx
+!coleta_1.gpx
+
+# Ambiente virtual - recriavel a partir do requirements.
+.venv/
+
+# Cache de bytecode e de teste do Python.
+__pycache__/
+.pytest_cache/
