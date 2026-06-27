@@ -1,8 +1,9 @@
 """
-Transcritor GPX - transcreve áudio e cruza com localização de um arquivo GPX.
+Transcritor GPX - transcreve áudio (Whisper local) e cruza cada item ditado
+com as coordenadas de um GPX, gerando saída georreferenciada em CSV e JSON.
 
-Fatia 1: validação dos arquivos de entrada antes de qualquer trabalho pesado.
-A transcrição em si ainda não foi implementada.
+Pipeline: transcrever (palavra a palavra) -> extrair itens -> filtrar ruído
+-> cruzar no tempo com os pontos do GPX -> escrever CSV + JSON com proveniência.
 """
 
 import argparse
@@ -14,7 +15,6 @@ VERSAO = "0.5.0"
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
-from faster_whisper import WhisperModel
 from bisect import bisect_left
 from typing import TypeVar
 from importlib.metadata import version, PackageNotFoundError
@@ -22,7 +22,7 @@ from importlib.metadata import version, PackageNotFoundError
 @dataclass
 class PontoGPX:
     """Um ponto de localização lido do GPX: quando, onde e a que altura."""
-    time: datetime
+    time: datetime | None  # nem todo ponto traz tempo; validação filtra os sem
     lat: float
     lon: float
     ele: float | None  # altitude é opcional, nem todo GPX tem
@@ -159,7 +159,7 @@ def ler_gpx(caminho: Path) -> list[PontoGPX]:
                     lon=p.longitude,
                     ele=p.elevation,
                 ))
-        return ordenar_e_validar_pontos(pontos)
+    return ordenar_e_validar_pontos(pontos)
 
 def transcrever(caminho: Path, modelo: str) -> list[PalavraFala]:
     """Transcreve um áudio e devolve a lista de PALAVRAS com tempo próprio.
@@ -168,6 +168,7 @@ def transcrever(caminho: Path, modelo: str) -> list[PalavraFala]:
     dá o tempo de cada palavra — a granularidade que cada item precisa para
     ganhar sua própria coordenada.
     """
+    from faster_whisper import WhisperModel
     print(f"Carregando modelo '{modelo}' (na 1ª vez, baixa os pesos)...")
     whisper = WhisperModel(modelo, device="cpu", compute_type="int8")
 
