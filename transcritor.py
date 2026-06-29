@@ -11,7 +11,7 @@ import sys
 import re
 import csv
 import json
-VERSAO = "0.5.0"
+VERSAO = "1.0.0"
 from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -316,7 +316,7 @@ def main() -> None:
         description="Transcreve um áudio e cruza com pontos de um GPX."
     )
     parser.add_argument("--audio", required=True, help="Caminho do arquivo de áudio.")
-    parser.add_argument("--model", default="small",
+    parser.add_argument("--model", default="medium",
                         help="Modelo Whisper: tiny, base, small, medium, large-v3.")
     parser.add_argument("--gpx", required=True, help="Caminho do arquivo GPX.")
     args = parser.parse_args()
