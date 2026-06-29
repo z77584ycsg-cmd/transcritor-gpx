@@ -3,8 +3,7 @@
 Transcreve áudio de campo com Whisper local e cruza cada item ditado com as
 coordenadas de um arquivo GPX, gerando uma saída georreferenciada em CSV e JSON.
 
-**Status:** v0.5.0 — schema de saída estável; validação de campo do protocolo de
-captura pendente (ver seção *Estado e limitações*).
+**Status:** v1.0.0 — schema estável, validação de campo concluída
 
 ## O que é (e o que não é)
 
@@ -93,8 +92,8 @@ Grave a faixa de áudio e o trajeto no mesmo estirão.
   consumidor só quer um total. Agregação se deriva do granular; o caminho inverso
   obriga a reprocessar a fonte.
 - **Complexidade proporcional.** O cruzamento usa busca binária (O(n log m))
-  sobre os pontos ordenados por tempo. A versão ingênua O(n×m) ficou no código de
-  propósito, como oráculo do teste de equivalência da versão rápida.
+  sobre os pontos ordenados por tempo. A versão ingênua O(n×m) vive no arquivo de teste, 
+  como oráculo do teste de equivalência da versão rápida.
 - **Offline por privacidade.** Voz e trajeto são dados pessoais. A transcrição
   roda localmente; nada é enviado a serviços de terceiros.
 - **Filtro de ruído conservador.** Um item só é descartado se *todos* os seus
@@ -106,10 +105,7 @@ Grave a faixa de áudio e o trajeto no mesmo estirão.
 
 ## Estado e limitações
 
-v0.5.0. O schema de saída já é estável. O bump para 1.0.0 está retido de propósito
-até a validação em campo do protocolo de captura (ditada com pausa nítida entre
-itens, que força o modelo a pontuar e o parser a acertar a fronteira real de cada
-item). Não se promete 1.0 de uma fonte antes de vê-la funcionar com a captura nova.
+**Status:** v1.0.0 — schema estável, validação de campo concluída
 
 Limitações conhecidas e documentadas — não escondidas:
 
