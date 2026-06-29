@@ -133,7 +133,7 @@ Saída: `<nome_audio>.csv` (uma linha por item: nome, quantidade, lat, lon) e
   cedo e barata, aqui é tarde e cara).
 - `ErroDoUsuario`, `validar_audio` — fail fast com mensagem acionável (guia v1).
 
-### Testes (18, todos verdes)
+### Testes
 - `extrair_itens` (7): normal, sem_numero, separa_por_ponto, ultimo_sem_pontuacao,
   vazio, corta_sem_pontuacao (teto), descarta_numero_orfao.
 - `filtrar_itens` (3): remove_ruido_puro, preserva_substantivo_com_ruido
