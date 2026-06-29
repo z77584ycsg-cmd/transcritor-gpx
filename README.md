@@ -113,7 +113,12 @@ item). Não se promete 1.0 de uma fonte antes de vê-la funcionar com a captura 
 
 Limitações conhecidas e documentadas — não escondidas:
 
-- Não trata número por extenso ("cinco" não vira `5`).
+- **Número por extenso é inconsistente** — não confiável para quantidade. O
+  parser só captura dígito; não converte extenso. Mas o Whisper às vezes já
+  transcreve o número falado como dígito ("um" → `1`, visto em campo) e aí o
+  parser o pega — e às vezes não, e o extenso vira parte do nome (quantidade
+  `null`). O resultado depende do modelo; confira a quantidade na saída quando
+  ela importar.
 - A fronteira entre itens depende de pausa na fala; sem pausa, um teto de 4
   palavras corta em fronteiras heurísticas, não reais.
 - Não corrige erros de transcrição do Whisper.
@@ -124,8 +129,12 @@ não heurística no parser.
 
 ## Testes
 
-16 testes cobrindo a lógica pura — parsing dos itens, cruzamento com coordenada,
-schema da saída — executando em segundos:
+18 testes cobrindo a lógica pura — parsing dos itens, cruzamento com
+coordenada, schema da saída — executando em segundos:
+
+​```
+pytest -q
+​```
 
 ## Histórico de decisões
 
@@ -133,7 +142,3 @@ O raciocínio de engenharia e o histórico de decisões deste projeto estão em
 [`docs/PROGRESSO.md`](docs/PROGRESSO.md) — diário de desenvolvimento, não
 documentação de uso. Quem só quer rodar a ferramenta não precisa dele; quem
 quer entender *por que* cada parte é como é vai encontrar ali o caminho completo.
-
-```
-pytest -q
-```
