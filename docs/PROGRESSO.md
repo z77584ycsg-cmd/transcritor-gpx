@@ -70,7 +70,7 @@ Dois objetivos, nesta ordem:
 - **Libs:** `faster-whisper` (execução), `gpxpy==1.6.2` (travado com `==`, Pilar 5),
   `pytest` (dev). `bisect`, `argparse`, `dataclasses`, `importlib.metadata` da stdlib.
 
-### Pipeline atual (`transcritor.py`, VERSAO = "0.5.0")
+### Pipeline atual (`transcritor.py`, VERSAO = "1.0.0")
 `main` executa, em ordem:
 `validar_audio` → checa GPX → `transcrever` (palavras) → `extrair_itens` →
 **`filtrar_itens`** → `ler_gpx` → **`cruzar_no_tempo`** → `montar_linhas_csv` →
