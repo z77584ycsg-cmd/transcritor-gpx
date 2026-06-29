@@ -16,7 +16,7 @@ from pathlib import Path
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from bisect import bisect_left
-from typing import TypeVar
+from typing import TypeVar, Protocol
 from importlib.metadata import version, PackageNotFoundError
 
 @dataclass
@@ -42,7 +42,10 @@ class ItemColetado:
     quantidade: int | None
     inicio_segundos: float  # tempo do item = início da sua 1ª palavra
 
-T = TypeVar("T")
+class TemInicio(Protocol):
+    inicio_segundos: float
+
+T = TypeVar("T", bound=TemInicio)
 
 def extrair_itens(palavras: list[PalavraFala]) -> list[ItemColetado]:
     """Agrupa palavras em itens (nome + quantidade opcional + tempo).
